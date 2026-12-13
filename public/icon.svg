@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#192130" />
+      <stop offset="100%" stop-color="#07080B" />
+    </radialGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F7DC8C" />
+      <stop offset="50%" stop-color="#C58F24" />
+      <stop offset="100%" stop-color="#9A6B16" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bgGlow)" />
+  <rect x="28" y="28" width="456" height="456" rx="86" fill="none" stroke="url(#goldGrad)" stroke-width="6" opacity="0.45" />
+  <!-- Minimalist Pitch Arc -->
+  <circle cx="256" cy="256" r="142" fill="none" stroke="#F3D27A" stroke-width="4" opacity="0.18" />
+  <line x1="94" y1="256" x2="418" y2="256" stroke="#F3D27A" stroke-width="3" opacity="0.14" />
+  <!-- Golden Soccer Ball Crest Top -->
+  <g transform="translate(256 176)">
+    <circle cx="0" cy="0" r="56" fill="url(#goldGrad)" />
+    <circle cx="0" cy="0" r="48" fill="#0B0D11" />
+    <polygon points="0,-24 22,-8 14,19 -14,19 -22,-8" fill="url(#goldGrad)" />
+    <line x1="0" y1="-24" x2="0" y2="-46" stroke="#F3D27A" stroke-width="4" />
+    <line x1="22" y1="-8" x2="43" y2="-16" stroke="#F3D27A" stroke-width="4" />
+    <line x1="14" y1="19" x2="27" y2="39" stroke="#F3D27A" stroke-width="4" />
+    <line x1="-14" y1="19" x2="-27" y2="39" stroke="#F3D27A" stroke-width="4" />
+    <line x1="-22" y1="-8" x2="-43" y2="-16" stroke="#F3D27A" stroke-width="4" />
+  </g>
+  <!-- Bold Athletic Wordmark -->
+  <text x="256" y="318" text-anchor="middle" font-family="sans-serif" font-weight="800" font-size="76" letter-spacing="-2" fill="#FFFFFF">FÚTBOL</text>
+  <rect x="196" y="344" width="120" height="48" rx="14" fill="url(#goldGrad)" />
+  <text x="256" y="381" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="36" letter-spacing="4" fill="#07080B">IN</text>
+</svg>

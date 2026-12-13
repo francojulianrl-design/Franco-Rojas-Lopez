@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Chakra Petch", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #0B0D11;
+  --color-obsidian-soft: #161D29;
+  --color-gold: #C58F24;
+  --color-gold-bright: #F3D27A;
+  --color-gold-dark: #8C6111;
+  --color-turf: #1B4D36;
+  --color-turf-light: #236144;
+  --color-canvas: #EEF1F4;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: #141b26;
+    margin: 0;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.mobile-scroll::-webkit-scrollbar {
+  width: 4px;
+}
+.mobile-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mobile-scroll::-webkit-scrollbar-thumb {
+  background: rgba(11, 13, 17, 0.16);
+  border-radius: 999px;
+}
+
+.pitch-stripes {
+  background: repeating-linear-gradient(
+    180deg,
+    #1b4d36 0px,
+    #1b4d36 32px,
+    #215a40 32px,
+    #215a40 64px
+  );
+}
+
+.pitch-stripes-horiz {
+  background: repeating-linear-gradient(
+    90deg,
+    #1b4d36 0px,
+    #1b4d36 26px,
+    #215a40 26px,
+    #215a40 52px
+  );
+}

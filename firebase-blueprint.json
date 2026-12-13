@@ -1,0 +1,288 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Explicitly authorized technical staff administrator UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["DT", "Kinesiologo"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "PlayerAccess": {
+      "title": "PlayerAccess",
+      "description": "Non-PII roster access code and clinical label synced between PC and mobile.",
+      "type": "object",
+      "properties": {
+        "clubId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "number": {
+          "type": "number"
+        },
+        "posCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 16
+        },
+        "accessCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clinicalStatus": {
+          "type": "string",
+          "enum": ["Óptimo", "Molestia", "Sobrecarga", "Probable Lesión", "Lesión"]
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["clubId", "playerId", "name", "number", "posCode", "accessCode", "clinicalStatus", "updatedByUid", "updatedAt"]
+    },
+    "TrainingSession": {
+      "title": "TrainingSession",
+      "description": "Group or individual training session created on PC by the coaching staff and synced to player mobile devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["group", "individual"]
+        },
+        "targetPlayerId": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "turn": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "load": {
+          "type": "string",
+          "enum": ["Baja", "Media", "Alta"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "mediaLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "activities": {
+          "type": "array",
+          "description": "Bounded list (max 12) of exercise objects in the session."
+        },
+        "createdByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "clubId", "scope", "targetPlayerId", "date", "turn", "title", "load", "notes", "mediaUrl", "mediaLabel", "activities", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "MedicalResponse": {
+      "title": "MedicalResponse",
+      "description": "Immutable medical questionnaire response submitted by a player (Hooper, TQR, s-RPE, or RESTQ-Sport-36).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "number"
+        },
+        "playerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "playerNumber": {
+          "type": "number"
+        },
+        "instrument": {
+          "type": "string",
+          "enum": ["hooper", "tqr", "srpe", "restq36"]
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "time": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "summaryText": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 240
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["good", "warn", "alert"]
+        },
+        "primaryValue": {
+          "type": "number"
+        },
+        "metrics": {
+          "type": "object"
+        },
+        "submittedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "clubId", "playerId", "playerName", "playerNumber", "instrument", "date", "time", "summaryText", "severity", "primaryValue", "metrics", "submittedByUid", "createdAt"]
+    },
+    "ClubMessage": {
+      "title": "ClubMessage",
+      "description": "Automated medical confirmation receipt or staff notice synced across PC and mobile.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerId": {
+          "type": "number"
+        },
+        "sender": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "recipients": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "body": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 600
+        },
+        "dateLabel": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "authorUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "clubId", "playerId", "sender", "recipients", "subject", "body", "dateLabel", "authorUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Authorized club staff administrators."
+    },
+    "/playerAccess/{playerId}": {
+      "schema": { "$ref": "#/entities/PlayerAccess" },
+      "description": "Player access codes (default 1902) and non-PII roster metadata."
+    },
+    "/trainings/{trainingId}": {
+      "schema": { "$ref": "#/entities/TrainingSession" },
+      "description": "Group and individual training sessions created by the DT on PC."
+    },
+    "/medicalResponses/{responseId}": {
+      "schema": { "$ref": "#/entities/MedicalResponse" },
+      "description": "Player medical survey responses (Hooper, TQR, s-RPE, RESTQ-36) viewed by staff on PC."
+    },
+    "/clubMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ClubMessage" },
+      "description": "Automated medical confirmation receipts and staff notices."
+    }
+  }
+}

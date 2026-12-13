@@ -1,0 +1,6 @@
+{
+  "name": "Fútbol in — Portal Móvil del Jugador",
+  "description": "Previsualizador móvil optimizado de las pestañas del jugador de Fútbol in con acceso directo a cuestionarios médicos (Hooper, TQR, s-RPE y RESTQ-Sport-36).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fútbol in — Dirección Técnica</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="is-logged-out">
+
+  <!-- ANIMACIÓN DE BIENVENIDA FÚTBOL IN -->
+  <div id="splashOverlay" class="splash-overlay">
+    <div class="splash-svg-wrap" id="splashSvgBox"></div>
+    <button type="button" class="splash-skip" onclick="hideSplash()">Saltar intro →</button>
+  </div>
+
+  <!-- PANTALLA DE ACCESO PRIVADO (100% OPACA, SIN DATOS DETRÁS) -->
+  <div id="loginScreen" class="login-backdrop">
+    <div class="login-ambient-glow glow-a" aria-hidden="true"></div>
+    <div class="login-ambient-glow glow-b" aria-hidden="true"></div>
+
+    <!-- CAMPO TÁCTICO ANIMADO DE FONDO -->
+    <svg class="login-pitch-bg" viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <g class="pitch-lines-anim" stroke="rgba(243, 210, 122, 0.16)" stroke-width="2.5" fill="none">
+        <rect x="65" y="55" width="1270" height="790" rx="4"/>
+        <line x1="700" y1="55" x2="700" y2="845"/>
+        <circle cx="700" cy="450" r="115"/>
+        <circle cx="700" cy="450" r="158" stroke-dasharray="6 10" stroke="rgba(243, 210, 122, 0.10)"/>
+        <circle cx="700" cy="450" r="6" fill="rgba(243, 210, 122, 0.35)"/>
+        <rect x="65" y="215" width="205" height="470"/>
+        <rect x="65" y="330" width="72" height="240"/>
+        <path d="M270 365 A105 105 0 0 1 270 535"/>
+        <rect x="1130" y="215" width="205" height="470"/>
+        <rect x="1263" y="330" width="72" height="240"/>
+        <path d="M1130 365 A105 105 0 0 0 1130 535"/>
+      </g>
+    </svg>
+
+    <div class="login-shell">
+      <div class="login-showcase">
+        <div class="login-logo-hero" id="loginLogoBox" onclick="replaySplash()" title="Clic para reproducir animación Fútbol in"></div>
+        <div class="login-pill-tag">INTEGRAL · INTELIGENTE · INTENSIDAD</div>
+        <h1 class="login-hero-heading">Plataforma de Dirección Técnica y Alto Rendimiento</h1>
+        <p class="login-hero-copy">Control integral de plantilla, pizarra táctica Con/Sin Posesión, mapas de calor por tiempo, planificación de entrenamientos y seguimiento médico-kinésico.</p>
+
+        <div class="login-feature-list">
+          <div class="login-feat-item">
+            <span class="login-feat-dot"></span>
+            <div><strong>Pizarra Táctica CP / SP</strong><span>Análisis en vivo por zonas y mapa de calor normalizado.</span></div>
+          </div>
+          <div class="login-feat-item">
+            <span class="login-feat-dot"></span>
+            <div><strong>Área Médica y Kinesiología</strong><span>Hooper, TQR, s-RPE, RESTQ-36 y calendario de pruebas.</span></div>
+          </div>
+          <div class="login-feat-item">
+            <span class="login-feat-dot"></span>
+            <div><strong>Portal Jugador & Staff</strong><span>Acceso privado con permisos personalizados por rol.</span></div>
+          </div>
+        </div>
+
+        <div class="kine-signature-bar kine-signature-dark">
+          <img src="/assets/aistudio/CUELLO_dd0e524f.png" alt="Logo Kinesiólogo Franco R. López" class="kine-sig-logo" referrerpolicy="no-referrer" />
+          <span class="kine-sig-text">
+            <strong class="kine-sig-name">Franco R. López</strong>
+            <span class="kine-sig-sep">·</span>
+            <span class="kine-sig-role">Kinesiólogo</span>
+          </span>
+        </div>
+      </div>
+
+      <div class="login-form-panel">
+        <div class="login-panel-head">
+          <h2>Iniciar Sesión</h2>
+          <p>Ingresa tus credenciales asignadas por el Director Técnico</p>
+        </div>
+
+        <form id="loginForm" class="login-body" autocomplete="off">
+          <div>
+            <label class="field-label" for="loginFullName">Nombre y Apellido</label>
+            <input type="text" id="loginFullName" class="input-control login-input" placeholder="Ej. Nombre y Apellido" required autocomplete="off" />
+          </div>
+          <div>
+            <label class="field-label" for="loginPassword">Contraseña</label>
+            <div class="pass-input-wrap">
+              <input type="password" id="loginPassword" class="input-control login-input" placeholder="Ingresa tu contraseña" required autocomplete="new-password" />
+              <button type="button" class="btn btn-sm" id="btnToggleLoginPass">Ver</button>
+            </div>
+          </div>
+          <div id="loginErrorMsg" class="login-error" style="display:none;"></div>
+          <button type="submit" class="btn btn-primary btn-full login-submit-btn">Ingresar al Sistema →</button>
+        </form>
+
+        <div class="login-footer-hint">
+          <button type="button" class="btn-intro-replay" onclick="replaySplash()">▶ Ver animación Fútbol in</button>
+          <span class="hint-text">Acceso privado y confidencial del club</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BARRA LATERAL -->
+  <aside class="fm-sidebar">
+    <div class="fm-brand">
+      <div class="fi-logo-sidebar" id="sidebarLogoBox" onclick="replaySplash()" title="Clic para reproducir animación Fútbol in"></div>
+      <div class="fm-club-info">
+        <span class="fm-manager-role" id="sidebarSubRoleTitle">Dirección Técnica</span>
+        <button type="button" class="btn-intro-mini" onclick="replaySplash()" title="Ver animación Fútbol in">▶ Intro</button>
+      </div>
+    </div>
+
+    <!-- MENÚ CUERPO TÉCNICO / DIRECTIVA (OCULTO EN MODO JUGADOR) -->
+    <ul class="fm-nav" id="fmMenu">
+      <li class="fm-nav-item active" data-section="Mensajes">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
+        <span>Mensajes</span>
+        <span class="fm-badge" id="sidebarUnreadBadge">0</span>
+      </li>
+
+      <li class="fm-divider"></li>
+
+      <li class="fm-nav-item" data-section="Plantilla">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path></svg>
+        <span>Plantilla</span>
+      </li>
+
+      <li class="fm-nav-item" data-section="Táctica">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"></rect><line x1="4" y1="12" x2="20" y2="12"></line><circle cx="12" cy="12" r="2.5"></circle><circle cx="9" cy="7.5" r="1"></circle><circle cx="15" cy="16.5" r="1"></circle></svg>
+        <span>Táctica</span>
+      </li>
+
+      <li class="fm-nav-item" data-section="Partido">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><polygon points="12 7 15.5 9.8 14.2 14 9.8 14 8.5 9.8"></polygon><line x1="12" y1="3" x2="12" y2="7"></line><line x1="20.5" y1="9.2" x2="15.5" y2="9.8"></line><line x1="17.3" y1="19.3" x2="14.2" y2="14"></line><line x1="6.7" y1="19.3" x2="9.8" y2="14"></line><line x1="3.5" y1="9.2" x2="8.5" y2="9.8"></line></svg>
+        <span>Partido</span>
+      </li>
+
+      <li class="fm-nav-item" data-section="Calendario">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+        <span>Calendario</span>
+      </li>
+
+      <li class="fm-nav-item" data-section="Entrenamiento">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 20 9 4 6 12 2 12"></polyline></svg>
+        <span>Entrenamiento</span>
+      </li>
+
+      <li class="fm-nav-item" data-section="Área Médica">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+        <span>Área Médica</span>
+        <span class="fm-badge hidden" id="sidebarMedBadge">0</span>
+      </li>
+
+      <li class="fm-divider"></li>
+
+      <li class="fm-nav-item" data-section="Competiciones">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></svg>
+        <span>Competiciones</span>
+      </li>
+    </ul>
+
+    <!-- PANEL LATERAL LIMPIO EN MODO JUGADOR -->
+    <div id="playerSidebarBox" class="player-sidebar-box" style="display:none;">
+      <img id="psAvatar" class="player-sidebar-avatar" src="" alt="" />
+      <div class="player-sidebar-name" id="psName">-</div>
+      <div class="hint-text" id="psPos">-</div>
+    </div>
+
+    <!-- TARJETA DE USUARIO ACTIVO (SOLO EL 1 ADMINISTRADOR DT VE "CUENTAS") -->
+    <div class="sidebar-user-box" id="sidebarUserBox">
+      <div class="sidebar-user-name" id="activeUserName">Sin sesión</div>
+      <div class="sidebar-user-role-row">
+        <span class="comp-pill" id="activeUserRoleBadge">-</span>
+        <span class="readonly-tag" id="activeUserReadOnlyTag" style="display:none;">Solo Ver</span>
+      </div>
+      <div class="sidebar-user-actions">
+        <button type="button" class="btn btn-xs btn-gold" id="btnOpenAccountsMgr" style="display:none;">Cuentas</button>
+        <button type="button" class="btn btn-xs btn-danger" id="btnLogoutUser">Salir</button>
+      </div>
+    </div>
+
+    <div class="sidebar-footer-tag">
+      <span>Fútbol in • Dirección Técnica</span>
+      <div class="kine-signature-bar kine-signature-sidebar">
+        <img src="/assets/aistudio/CUELLO_dd0e524f.png" alt="Logo Kinesiólogo Franco R. López" class="kine-sig-logo kine-sig-logo-sm" referrerpolicy="no-referrer" />
+        <span class="kine-sig-text">
+          <strong class="kine-sig-name">Franco R. López</strong>
+          <span class="kine-sig-role">Kinesiólogo</span>
+        </span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ÁREA PRINCIPAL -->
+  <div class="main-area">
+    <div id="readOnlyBanner" class="readonly-banner" style="display:none;">
+      <span><strong>Modo Solo Lectura:</strong> Tu perfil tiene acceso de visualización. Las acciones de edición están bloqueadas.</span>
+    </div>
+
+    <!-- ================= MÓDULO: MENSAJES ================= -->
+    <section id="viewMensajes" class="view-section active-flex">
+      <header class="top-bar">
+        <div class="top-bar-title">Centro de Comunicaciones y Scouting</div>
+        <div class="top-bar-actions">
+          <button class="btn btn-gold edit-only" id="btnSimAlert">Simular Alerta de Rival</button>
+          <button class="btn edit-only" id="btnSimIncoming">Simular Mensaje</button>
+          <button class="btn btn-primary edit-only" id="btnCompose">+ Nuevo Mensaje</button>
+        </div>
+      </header>
+
+      <div class="opponent-banner" id="opponentBanner">
+        <div class="opponent-banner-left">
+          <span class="banner-indicator"></span>
+          <span><strong>Rival Agendado:</strong> Real Sporting (Local) — Domingo 18:30 • Informe previo disponible</span>
+        </div>
+        <button class="btn btn-gold btn-sm" id="btnOpenLatestAlert">Ver Alerta</button>
+      </div>
+
+      <div class="inbox-layout">
+        <div class="msg-list-col">
+          <div class="msg-filters">
+            <button class="filter-pill active" data-filter="all">Todos</button>
+            <button class="filter-pill" data-filter="unread">No leídos</button>
+            <button class="filter-pill" data-filter="alert">Alertas Rival</button>
+            <button class="filter-pill" data-filter="sent">Enviados</button>
+          </div>
+          <div class="msg-list" id="msgList"></div>
+        </div>
+        <div class="msg-reader" id="msgReader"></div>
+      </div>
+    </section>
+
+    <!-- ================= MÓDULO: PLANTILLA / PORTAL DEL JUGADOR ================= -->
+    <section id="viewPlantilla" class="view-section">
+      <div id="squadListView" class="subview-flex">
+        <header class="top-bar">
+          <div class="top-bar-title">
+            Plantilla del Primer Equipo
+            <span id="squadCountBadge" class="title-subcount"></span>
+          </div>
+          <div class="top-bar-actions">
+            <button class="btn" onclick="navigateTo('Táctica')">Pizarra Táctica (CP/SP)</button>
+            <button class="btn btn-primary edit-only" id="btnOpenAddPlayer">+ Agregar Jugador</button>
+          </div>
+        </header>
+
+        <div class="squad-toolbar">
+          <div class="squad-filters">
+            <button class="filter-pill active" data-posfilter="ALL">Todos</button>
+            <button class="filter-pill" data-posfilter="POR">Porteros</button>
+            <button class="filter-pill" data-posfilter="DEF">Defensas</button>
+            <button class="filter-pill" data-posfilter="MED">Mediocampistas</button>
+            <button class="filter-pill" data-posfilter="DEL">Delanteros</button>
+          </div>
+          <div class="squad-sort-search">
+            <select id="squadSort" class="input-control select-auto">
+              <option value="pos_asc">Orden: Posición (Portero a Delantero)</option>
+              <option value="pos_desc">Orden: Posición (Delantero a Portero)</option>
+              <option value="rating_asc">Orden: Nota DT (Menor a Mayor)</option>
+              <option value="rating_desc">Orden: Nota DT (Mayor a Menor)</option>
+              <option value="number_asc">Orden: Dorsal (1 a 99)</option>
+            </select>
+            <input type="text" class="search-input" id="squadSearch" placeholder="Buscar por nombre o dorsal..." />
+          </div>
+        </div>
+
+        <div class="squad-table-wrap">
+          <table class="squad-table">
+            <thead>
+              <tr>
+                <th>Pos.</th><th>Jugador</th><th>Edad</th><th>Rol Con Balón (CP)</th><th>Rol Sin Balón (SP)</th>
+                <th>PJ</th><th>G / A</th><th>Ama / Roj</th><th>Nota DT</th><th>Disponibilidad</th>
+              </tr>
+            </thead>
+            <tbody id="squadTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TARJETA DEL JUGADOR (TAMBIÉN PORTAL DEL JUGADOR) -->
+      <div id="playerCardView" class="subview-flex" style="display:none;">
+        <header class="top-bar">
+          <div class="top-bar-title">
+            <button class="btn btn-sm staff-only" id="btnBackToSquad">← Plantilla</button>
+            <span id="cardHeaderPlayerName">Jugador</span>
+          </div>
+          <div class="top-bar-actions">
+            <button class="btn btn-gold edit-only" id="btnOpenEditPlayerModal">Editar Datos</button>
+            <button class="btn edit-only" id="btnOpenAvailModal">Disponibilidad</button>
+            <button class="btn edit-only" id="btnOpenRoleModal">Posición / Roles CP-SP</button>
+            <button class="btn edit-only" id="btnEditStatsModal">Modificar Stats</button>
+            <button class="btn edit-only" id="btnLogMatchModal">+ Registrar Partido</button>
+            <button class="btn btn-primary edit-only" id="btnLogTestModal">+ Prueba Física</button>
+          </div>
+        </header>
+        <div class="card-subtabs">
+          <div class="subtabs-list">
+            <button class="subtab-btn active" data-cardtab="overview">Vista General</button>
+            <button class="subtab-btn" data-cardtab="training">Entrenamientos</button>
+            <button class="subtab-btn" data-cardtab="tests">Área Médica y Tests</button>
+            <button class="subtab-btn" data-cardtab="nextmatch">Próximo Partido</button>
+            <button class="subtab-btn" data-cardtab="messages">Mensajes</button>
+            <button class="subtab-btn" data-cardtab="performance">Rendimiento y Videoanálisis</button>
+            <button class="subtab-btn staff-only" data-cardtab="medical">Emergencia y Médico</button>
+            <button class="subtab-btn staff-only" data-cardtab="history">Historial de Fechas</button>
+          </div>
+        </div>
+        <div class="card-scroll" id="playerCardBody"></div>
+      </div>
+    </section>
+
+    <!-- ================= MÓDULO: TÁCTICA ================= -->
+    <section id="viewTactica" class="view-section">
+      <header class="tactics-ribbon">
+        <div class="tactic-controls-left">
+          <span class="tac-slot-num" id="tacPresetBadge">1</span>
+          <div class="tac-detected-box" id="tacDetectedCP" title="Sistema Con Posesión detectado automáticamente"></div>
+          <div class="tac-detected-box sp" id="tacDetectedSP" title="Sistema Sin Posesión detectado automáticamente"></div>
+          <select id="tacStyle" class="tac-select" title="Estilo Táctico">
+            <option value="Contrapresión">Estilo: Contrapresión</option>
+            <option value="Juego de toque">Estilo: Juego de toque</option>
+            <option value="Contraataque directo">Estilo: Contraataque directo</option>
+            <option value="Control de posesión">Estilo: Control de posesión</option>
+            <option value="Bloque bajo">Estilo: Bloque bajo</option>
+          </select>
+          <select id="tacMentality" class="tac-select" title="Mentalidad">
+            <option value="Defensiva">Mentalidad: Defensiva</option>
+            <option value="Cauta">Mentalidad: Cauta</option>
+            <option value="Equilibrada">Mentalidad: Equilibrada</option>
+            <option value="Positiva" selected>Mentalidad: Positiva</option>
+            <option value="Ofensiva">Mentalidad: Ofensiva</option>
+          </select>
+        </div>
+
+        <div class="tac-meters">
+          <div>
+            <span>Disponibles <strong class="tabular text-success" id="tacAvailableCount">0 / 0</strong></span>
+            <div class="meter-bar"><div class="meter-fill" id="tacAvailableBar" style="width:100%;"></div></div>
+          </div>
+        </div>
+      </header>
+
+      <div class="tactics-subbar">
+        <div class="tactics-subbar-left">
+          <div class="subtabs-list">
+            <button class="subtab-btn active" data-tactab="pitch">Dibujo táctico</button>
+            <button class="subtab-btn" data-tactab="instructions">Instrucciones de equipo</button>
+          </div>
+          <div class="tac-view-pills" id="tacPhaseSwitcher">
+            <button class="tac-view-btn" data-phase="combined">Combinada</button>
+            <button class="tac-view-btn" data-phase="cp">Con posesión</button>
+            <button class="tac-view-btn" data-phase="sp">Sin posesión</button>
+            <button class="tac-view-btn active" data-phase="both">Ambos</button>
+          </div>
+        </div>
+        <div class="top-bar-actions">
+          <span class="hint-text">Sincronizada con Próximo Partido</span>
+          <button class="btn edit-only" id="btnTacClear">Limpiar</button>
+          <button class="btn btn-primary edit-only" id="btnTacAutoPick">Elección rápida</button>
+        </div>
+      </div>
+
+      <div class="tactics-workspace" id="tacPitchWorkspace">
+        <div class="pitches-col">
+          <div class="pitches-grid" id="pitchesGrid"></div>
+          <div class="subs-bar">
+            <div class="subs-bar-head">
+              <span>Sustitutos</span>
+              <span class="tabular" id="subsCountLabel">0 de 9</span>
+            </div>
+            <div class="subs-grid" id="subsGrid"></div>
+          </div>
+        </div>
+
+        <div class="tac-roster-panel">
+          <div class="tac-roster-head">
+            <span class="panel-head-title">Información de selección</span>
+            <span class="hint-text tabular" id="tacSquadTotal"></span>
+          </div>
+          <div class="tac-roster-scroll">
+            <table class="squad-table table-compact">
+              <thead></thead>
+              <tbody id="tacSelectionTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="instr-grid" id="tacInstructionsView" style="display:none;">
+        <div class="panel-box">
+          <div class="fm-section-title">Instrucciones Con Posesión (CP)</div>
+          <div class="stack-md">
+            <div><label class="field-label">Amplitud en ataque</label><select class="input-control" id="instrWidth"><option>Estrecha</option><option selected>Equilibrada</option><option>Abierta</option></select></div>
+            <div><label class="field-label">Ritmo de pase</label><select class="input-control" id="instrTempo"><option>Más lento</option><option>Estándar</option><option selected>Más rápido</option></select></div>
+            <div><label class="field-label">Tipo de pase</label><select class="input-control" id="instrPass"><option selected>Corto y asociado</option><option>Mixto</option><option>Directo al espacio</option></select></div>
+          </div>
+        </div>
+        <div class="panel-box">
+          <div class="fm-section-title">Instrucciones Sin Posesión (SP)</div>
+          <div class="stack-md">
+            <div><label class="field-label">Línea defensiva</label><select class="input-control" id="instrDefLine"><option>Más atrás</option><option>Estándar</option><option selected>Más adelantada</option></select></div>
+            <div><label class="field-label">Intensidad de presión</label><select class="input-control" id="instrPress"><option>Bloque bajo</option><option>Normal</option><option selected>Mucho más intensa (Contrapresión)</option></select></div>
+            <div><label class="field-label">Transición tras pérdida</label><select class="input-control" id="instrTrans"><option selected>Presionar tras pérdida</option><option>Reagrupar rápido</option></select></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= MÓDULO: PARTIDO ================= -->
+    <section id="viewPartido" class="view-section">
+      <header class="top-bar">
+        <div class="top-bar-title">Centro de Partido, Mapa de Calor y Videoanálisis</div>
+        <div class="top-bar-actions">
+          <button class="btn" onclick="navigateTo('Táctica')">Ver en Táctica</button>
+          <button class="btn btn-primary" onclick="switchPartidoTab('analysis')">Análisis y Registro</button>
+        </div>
+      </header>
+      <div class="card-subtabs">
+        <div class="subtabs-list">
+          <button class="subtab-btn active" data-partidotab="next">Próximo Partido</button>
+          <button class="subtab-btn" data-partidotab="analysis">Análisis en Vivo / Registro</button>
+          <button class="subtab-btn" data-partidotab="history">Historial y Mapa de Calor</button>
+        </div>
+      </div>
+      <div class="card-scroll" id="partidoBody"></div>
+    </section>
+
+    <!-- ================= MÓDULO: CALENDARIO ================= -->
+    <section id="viewCalendario" class="view-section">
+      <header class="top-bar">
+        <div class="top-bar-title">Calendario General de Temporada</div>
+        <div class="top-bar-actions">
+          <button class="btn" onclick="navigateTo('Área Médica'); switchAreaMedicaTab('calendar');">Ir a Calendario Médico y Pruebas</button>
+          <button class="btn btn-gold edit-only" id="btnOpenNewGroupTrainingFromCal">+ Sesión Grupal</button>
+          <button class="btn btn-primary edit-only" id="btnOpenScheduleMatch">+ Agendar Partido</button>
+        </div>
+      </header>
+      <div class="card-subtabs">
+        <div class="subtabs-list">
+          <button class="subtab-btn active" data-caltab="fixtures">Calendario de Partidos</button>
+          <button class="subtab-btn" data-caltab="training">Calendario de Entrenamientos</button>
+        </div>
+      </div>
+      <div class="card-scroll" id="calendarioBody"></div>
+    </section>
+
+    <!-- ================= MÓDULO: ENTRENAMIENTO ================= -->
+    <section id="viewEntrenamiento" class="view-section">
+      <header class="top-bar">
+        <div class="top-bar-title">Planificación de Entrenamientos y Cargas</div>
+        <div class="top-bar-actions">
+          <button class="btn" onclick="navigateTo('Calendario')">Ver en Calendario</button>
+          <button class="btn btn-primary edit-only" id="btnOpenNewGroupTraining">+ Nueva Sesión Grupal</button>
+        </div>
+      </header>
+      <div class="card-subtabs">
+        <div class="subtabs-list">
+          <button class="subtab-btn active" data-traintab="group">Calendario Grupal (Equipo)</button>
+          <button class="subtab-btn" data-traintab="players">Jugadores (Individual y Cargas)</button>
+        </div>
+      </div>
+      <div class="card-scroll" id="entrenamientoBody"></div>
+    </section>
+
+    <!-- ================= MÓDULO: ÁREA MÉDICA, TESTS Y PRUEBAS ================= -->
+    <section id="viewAreaMedica" class="view-section">
+      <header class="top-bar">
+        <div class="top-bar-title">Área Médica, Tests, Pruebas y Kinesiología</div>
+        <div class="top-bar-actions">
+          <button class="btn edit-only" id="btnOpenSchedulePhysTestFromTop">+ Agendar Prueba Entreno</button>
+          <button class="btn edit-only" id="btnOpenScheduleMedTestFromTop">+ Agendar Test Médico</button>
+          <button class="btn btn-gold edit-only" id="btnOpenKinesioFromTop">+ Sesión Kinesiología</button>
+          <button class="btn btn-primary edit-only" id="btnOpenMedStatusFromTop">+ Estado / Lesión</button>
+        </div>
+      </header>
+      <div class="card-subtabs">
+        <div class="subtabs-list">
+          <button class="subtab-btn active" data-medtab="calendar">Calendario Médico y Pruebas</button>
+          <button class="subtab-btn" data-medtab="clinical">Resumen Clínico y Lesionados</button>
+          <button class="subtab-btn" data-medtab="instruments">Tests y Pruebas de Entrenamiento</button>
+          <button class="subtab-btn" data-medtab="kinesio">Kinesiología y Recuperación</button>
+        </div>
+      </div>
+      <div class="card-scroll" id="areaMedicaBody"></div>
+    </section>
+
+    <!-- ================= MÓDULO: COMPETICIONES ================= -->
+    <section id="viewCompeticiones" class="view-section">
+      <header class="top-bar">
+        <div class="top-bar-title">Centro de Competiciones (Ligas, Copas y Grupos)</div>
+        <div class="top-bar-actions">
+          <button class="btn" onclick="navigateTo('Calendario')">Ir a Calendario</button>
+          <button class="btn btn-primary edit-only" id="btnOpenNewComp">+ Nueva Competición</button>
+        </div>
+      </header>
+      <div class="card-scroll" id="compBody"></div>
+    </section>
+
+    <!-- PLACEHOLDER -->
+    <section id="viewPlaceholder" class="placeholder-view">
+      <div class="placeholder-card">
+        <h2 id="placeholderTitle">Sección</h2>
+        <p id="placeholderDesc">Módulo preparado para desarrollo posterior.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- DATALISTS DINÁMICOS -->
+  <datalist id="compPresets"></datalist>
+  <datalist id="rivalPresets"></datalist>
+
+  <!-- MODAL GESTIÓN DE CUENTAS Y PERMISOS (EXCLUSIVO DEL 1 ADMINISTRADOR DT) -->
+  <div class="modal-backdrop" id="accountsManagerModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <span>Control de Acceso, Cuentas y Claves (Administrador Único: DT)</span>
+        <button class="modal-close" onclick="closeModal('accountsManagerModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="panel-box" style="padding:12px;">
+          <div class="flex-between mb-xs" style="flex-wrap:wrap;">
+            <span class="fm-section-title mb-0">Agregar Cuenta (Solo el DT asigna y cambia contraseñas)</span>
+            <button type="button" class="btn btn-xs btn-gold" id="btnSyncSquadAccounts">+ Crear Cuentas a Todo el Plantel</button>
+          </div>
+          <div class="form-grid-4" style="align-items:end;">
+            <div>
+              <label class="field-label">Cargo / Rol</label>
+              <select id="acNewRole" class="input-control">
+                <option value="Jugador">Jugador (Portal Jugador)</option>
+                <option value="Ayudante Técnico">Ayudante Técnico (Edición)</option>
+                <option value="Preparador Físico">Preparador Físico (Edición)</option>
+                <option value="Kinesiólogo">Kinesiólogo (Edición)</option>
+                <option value="Presidente">Presidente (Solo Ver)</option>
+                <option value="Directivo">Directivo (Solo Ver)</option>
+              </select>
+            </div>
+            <div id="acNewPlayerWrap">
+              <label class="field-label">Vincular Jugador del Plantel</label>
+              <select id="acNewPlayerId" class="input-control"></select>
+            </div>
+            <div>
+              <label class="field-label">Nombre y Apellido</label>
+              <input type="text" id="acNewName" class="input-control" placeholder="Nombre y apellido" />
+            </div>
+            <div>
+              <label class="field-label">Contraseña asignada</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="acNewPass" class="input-control" value="1902" />
+                <button type="button" class="btn btn-primary" id="btnCreateAccount">Crear</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-divider">
+          <div class="flex-between mb-xs">
+            <span class="field-label mb-0 text-navy">Cuentas del Club (habilita acceso, cambia nombres o contraseñas)</span>
+            <span class="hint-text">Existe 1 único Administrador (DT) • Presidente/Directivo: Solo Ver • Jugador: Portal Personal</span>
+          </div>
+          <div class="session-table-wrap" style="max-height:310px; overflow-y:auto;">
+            <table class="squad-table table-compact">
+              <thead><tr><th>Acceso</th><th>Nombre y Apellido</th><th>Rol</th><th>Perfil</th><th>Contraseña (editable DT)</th><th></th></tr></thead>
+              <tbody id="acAccountsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" onclick="closeModal('accountsManagerModal')">Listo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ESTADO CLÍNICO, LESIÓN Y PRONÓSTICO -->
+  <div class="modal-backdrop" id="medicalStatusModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Registro Clínico, Lesión y Pronóstico</span>
+        <button class="modal-close" onclick="closeModal('medicalStatusModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div><label class="field-label">Jugador</label><select id="msPlayerSelect" class="input-control"></select></div>
+          <div><label class="field-label">Clasificación Clínica</label><select id="msStatus" class="input-control"><option value="Óptimo">Óptimo</option><option value="Molestia">Molestia</option><option value="Sobrecarga">Sobrecarga</option><option value="Probable Lesión">Probable Lesión</option><option value="Lesión">Lesión</option></select></div>
+        </div>
+        <div id="msInjuryDetailsWrap" class="stack-sm section-divider">
+          <div class="form-grid-2">
+            <div><label class="field-label">Diagnóstico / Zona Anatómica</label><input type="text" id="msDiagnosis" class="input-control" placeholder="Ej. Isquiotibial derecho / Esguince tobillo" /></div>
+            <div><label class="field-label">Severidad</label><select id="msSeverity" class="input-control"><option value="Leve">Leve</option><option value="Moderada">Moderada</option><option value="Grave">Grave</option><option value="En estudio">En estudio</option></select></div>
+          </div>
+          <div class="form-grid-3">
+            <div><label class="field-label">Fecha de Inicio</label><input type="date" id="msStartDate" class="input-control" /></div>
+            <div><label class="field-label">Pronóstico (días de baja)</label><input type="number" id="msDaysOut" class="input-control tabular" min="0" max="365" value="0" /></div>
+            <div><label class="field-label text-royal">Regreso Estimado a Jugar</label><input type="date" id="msReturnDate" class="input-control" /></div>
+          </div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--rm-navy); cursor:pointer;">
+            <input type="checkbox" id="msSyncAvail" />
+            <span>Marcar automáticamente como <strong>No disponible</strong> en Plantilla y Táctica hasta el regreso</span>
+          </label>
+        </div>
+        <div><label class="field-label">Indicaciones Médicas / Restricciones</label><textarea id="msNotes" class="input-control" rows="2" placeholder="Ej. Sin sprints ni golpeo; permitido trabajo preventivo en gimnasio."></textarea></div>
+      </div>
+      <div class="modal-footer"><button class="btn" onclick="closeModal('medicalStatusModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveMedicalStatus">Guardar Registro Clínico</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL EVALUACIÓN CIENTÍFICA (HOOPER, TQR, s-RPE, RESTQ-SPORT-36) -->
+  <div class="modal-backdrop" id="medicalTestModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px;"><span id="mtModalTitle">Aplicar Instrumento</span><span class="match-type-badge type-analyzed" id="mtInstrumentBadge">Escala</span></div>
+        <button class="modal-close" onclick="closeModal('medicalTestModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-3">
+          <div><label class="field-label">Jugador</label><select id="mtPlayerSelect" class="input-control"></select></div>
+          <div><label class="field-label">Fecha de Aplicación</label><input type="date" id="mtDate" class="input-control" /></div>
+          <div><label class="field-label">Momento / Hora</label><input type="text" id="mtTime" class="input-control" placeholder="Ej. 09:00 (~30m pre)" /></div>
+        </div>
+        <div id="mtFormBody" class="section-divider stack-sm"></div>
+        <div id="mtLiveScorePreview" class="validation-banner"></div>
+      </div>
+      <div class="modal-footer"><button class="btn" onclick="closeModal('medicalTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveMedicalTest">Enviar al Kinesiólogo</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL PROGRAMAR TEST MÉDICO EN CALENDARIO DEL ÁREA MÉDICA -->
+  <div class="modal-backdrop" id="scheduleMedTestModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Agendar Test Médico (Calendario Área Médica)</span>
+        <button class="modal-close" onclick="closeModal('scheduleMedTestModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">Instrumento / Test Médico</label>
+            <select id="smtInstrument" class="input-control">
+              <option value="hooper">Índice de Hooper (1–7, suma 4–28)</option>
+              <option value="tqr">TQR — Total Quality Recovery (6–20)</option>
+              <option value="srpe">s-RPE — Borg CR-10 × min (UA)</option>
+              <option value="restq36">RESTQ-Sport-36 (12 escalas)</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Periodicidad</label>
+            <select id="smtFrequency" class="input-control">
+              <option value="Diario">Diario (Todos los días)</option>
+              <option value="Semanal">Semanal (Cada 7 días)</option>
+              <option value="Quincenal">Quincenal (Cada 14 días)</option>
+              <option value="Mensual">Mensual (Mismo día del mes)</option>
+              <option value="Única vez">Única vez (Solo fecha elegida)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid-3">
+          <div><label class="field-label">Destinatario</label><select id="smtTarget" class="input-control"></select></div>
+          <div><label class="field-label">Fecha de Inicio</label><input type="date" id="smtStartDate" class="input-control" /></div>
+          <div><label class="field-label">Momento Sugerido</label><input type="text" id="smtTime" class="input-control" placeholder="Ej. ~30 min pre-entreno" /></div>
+        </div>
+        <div class="hint-text">Aparecerá en el Calendario del Área Médica y en la pestaña "Área Médica y Tests" del jugador.</div>
+      </div>
+      <div class="modal-footer"><button class="btn" onclick="closeModal('scheduleMedTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveScheduleMedTest">Agendar Test Médico</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL PROGRAMAR PRUEBA DE ENTRENAMIENTO / FÍSICA EN CALENDARIO DEL ÁREA MÉDICA -->
+  <div class="modal-backdrop" id="schedulePhysicalTestModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Agendar Prueba de Entrenamiento / Física</span>
+        <button class="modal-close" onclick="closeModal('schedulePhysicalTestModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label">Prueba de Entrenamiento / Física</label>
+            <select id="sptTestSelect" class="input-control">
+              <option value="Batería Física Completa">Batería Física Completa (30m, Yo-Yo, CMJ, T-Test, % Grasa)</option>
+              <option value="Velocidad 30m">Velocidad 30m (seg)</option>
+              <option value="Test Yo-Yo">Test Yo-Yo (Nivel / Resistencia)</option>
+              <option value="Salto CMJ">Salto CMJ (Potencia tren inferior)</option>
+              <option value="Agilidad T-Test">Agilidad T-Test (seg)</option>
+              <option value="Control % Grasa / Antropometría">Control % Grasa / Antropometría</option>
+              <option value="Personalizada">Otra / Prueba Personalizada</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Periodicidad</label>
+            <select id="sptFrequency" class="input-control">
+              <option value="Única vez">Única vez (Solo fecha elegida)</option>
+              <option value="Semanal">Semanal (Cada 7 días)</option>
+              <option value="Quincenal">Quincenal (Cada 14 días)</option>
+              <option value="Mensual">Mensual (Mismo día del mes)</option>
+            </select>
+          </div>
+        </div>
+        <div id="sptCustomWrap" style="display:none;">
+          <label class="field-label">Nombre de la Prueba Personalizada *</label>
+          <input type="text" id="sptCustomName" class="input-control" placeholder="Ej. Test de Cooper / RSA 6x40m / Test Nórdico" />
+        </div>
+        <div class="form-grid-3">
+          <div><label class="field-label">Destinatario</label><select id="sptTarget" class="input-control"></select></div>
+          <div><label class="field-label">Fecha de Evaluación</label><input type="date" id="sptStartDate" class="input-control" /></div>
+          <div><label class="field-label">Horario / Lugar</label><input type="text" id="sptTime" class="input-control" value="09:30 • Cancha 1" /></div>
+        </div>
+        <div class="form-grid-2">
+          <div><label class="field-label">Responsable / Evaluador</label><input type="text" id="sptEvaluator" class="input-control" value="Sofía Vargas (Prep. Física)" /></div>
+          <div><label class="field-label">Indicaciones Previas</label><input type="text" id="sptNotes" class="input-control" placeholder="Ej. Llegar 15 min antes, hidratados" /></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn" onclick="closeModal('schedulePhysicalTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveSchedulePhysicalTest">Agendar Prueba</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL SESIÓN DE KINESIOLOGÍA Y RECUPERACIÓN -->
+  <div class="modal-backdrop" id="kinesioSessionModal">
+    <div class="modal modal-xl">
+      <div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="ksModalTitle">Nueva Sesión de Kinesiología y Recuperación</span><span class="match-type-badge type-basic" id="ksPlayerBadge">Kinesiología</span></div><button class="modal-close" onclick="closeModal('kinesioSessionModal')">&times;</button></div>
+      <div class="modal-body">
+        <div class="form-grid-4">
+          <div><label class="field-label">Destinatario</label><select id="ksScope" class="input-control"><option value="individual">Jugador Individual</option><option value="group">Equipo Completo (Grupal)</option></select></div>
+          <div id="ksPlayerWrap"><label class="field-label">Jugador</label><select id="ksPlayerSelect" class="input-control"></select></div>
+          <div><label class="field-label">Fecha</label><input type="date" id="ksDate" class="input-control" /></div>
+          <div><label class="field-label">Turno / Horario</label><select id="ksTurn" class="input-control"><option value="Mañana (09:00)">Mañana (09:00)</option><option value="Mediodía (12:30)">Mediodía (12:30)</option><option value="Tarde (16:30)">Tarde (16:30)</option></select></div>
+        </div>
+        <div id="ksMirrorCalendarWrap" style="display:none;"><label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--rm-navy); cursor:pointer;"><input type="checkbox" id="ksMirrorCalendar" checked /><span>Reflejar también esta sesión en el <strong>Calendario Grupal de Entrenamientos</strong></span></label></div>
+        <div class="form-grid-4">
+          <div><label class="field-label">Fase de Recuperación</label><select id="ksPhase" class="input-control"><option value="Recuperación Post-Partido">Recuperación Post-Partido</option><option value="Fase Aguda / Terapia">Fase Aguda / Terapia</option><option value="Movilidad y Control">Movilidad y Control</option><option value="Readaptación en Campo">Readaptación en Campo</option><option value="Alta Progresiva">Alta Progresiva</option></select></div>
+          <div><label class="field-label">Título de la Sesión</label><input type="text" id="ksTitle" class="input-control" placeholder="Ej. Protocolo de descarga y movilidad" /></div>
+          <div><label class="field-label">Carga / Tolerancia</label><select id="ksLoad" class="input-control"><option value="Baja" selected>Baja</option><option value="Media">Media</option><option value="Alta">Alta</option></select></div>
+          <div><label class="field-label">Dolor EVA (Pre / Post 0-10)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;"><input type="number" id="ksPainPre" class="input-control tabular" min="0" max="10" value="3" /><input type="number" id="ksPainPost" class="input-control tabular" min="0" max="10" value="1" /></div></div>
+        </div>
+        <div class="form-grid-2">
+          <div><label class="field-label">Kinesiólogo Responsable</label><input type="text" id="ksKinesiologist" class="input-control" value="Lic. Marcos Videla (Kinesiología)" /></div>
+          <div><label class="field-label">Observaciones Clínicas de la Sesión</label><input type="text" id="ksNotes" class="input-control" placeholder="Respuesta al trabajo, rango articular..." /></div>
+        </div>
+        <div class="section-divider">
+          <span class="field-label text-navy">Material Adjunto de Kinesiología (Video / MP4, PDF o Enlace)</span>
+          <div class="form-grid-3">
+            <div><label class="field-label">Tipo de recurso</label><select id="ksMediaType" class="input-control"><option value="none">Sin adjunto</option><option value="video">Video / MP4</option><option value="pdf">Documento PDF</option><option value="link">Enlace externo (URL)</option></select></div>
+            <div id="ksMediaFileWrap" style="display:none;"><label class="field-label">Archivo local (.mp4 / .pdf)</label><input type="file" id="ksMediaFile" class="input-control" accept="video/mp4,video/*,application/pdf" /><span id="ksMediaFileStatus" class="hint-text"></span></div>
+            <div id="ksMediaUrlWrap" style="display:none;"><label class="field-label">O URL / Enlace directo</label><input type="text" id="ksMediaUrl" class="input-control" placeholder="https://..." /></div>
+            <div id="ksMediaLabelWrap" style="display:none;"><label class="field-label">Título del recurso</label><input type="text" id="ksMediaLabel" class="input-control" placeholder="Ej. Pauta ejercicios movilidad" /></div>
+          </div>
+        </div>
+        <div class="section-divider">
+          <div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades / Tratamientos de la Sesión</span><span class="hint-text" id="ksActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddKinesioActivity">+ Agregar actividad</button></div>
+          <div id="ksActivitiesContainer" class="stack-sm"></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn" onclick="closeModal('kinesioSessionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveKinesioSession">Guardar Sesión de Kinesiología</button></div>
+    </div>
+  </div>
+
+  <!-- MODAL CREAR COMPETICIÓN -->
+  <div class="modal-backdrop" id="createCompetitionModal"><div class="modal modal-lg"><div class="modal-header"><span>Crear Nueva Competición</span><button class="modal-close" onclick="closeModal('createCompetitionModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div class="span-2"><label class="field-label">Nombre de la Competición</label><input type="text" id="ccName" class="input-control" placeholder="Ej. Primera División / Copa de Clubes" /></div><div><label class="field-label">Formato</label><select id="ccType" class="input-control"><option value="Liga">Liga (Tabla por puntos)</option><option value="Copa">Copa (Eliminatoria)</option><option value="Grupos + Copa">Grupos + Copa</option></select></div><div><label class="field-label">Cantidad de Equipos</label><input type="number" id="ccTeamCount" class="input-control tabular" min="2" max="24" value="8" /></div></div><div id="ccGroupsWrap" style="display:none;"><label class="field-label">Cantidad de Grupos</label><select id="ccGroupsCount" class="input-control select-auto"><option value="2">2 Grupos (A y B)</option><option value="4">4 Grupos (A, B, C y D)</option></select></div><div class="section-divider"><div class="flex-between mb-xs"><span class="field-label mb-0 text-navy">Personalizar Equipos Participantes</span><span class="hint-text">Tu equipo (Mi Club FC) queda incluido</span></div><div id="ccTeamsList" class="comp-teams-grid"></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('createCompetitionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveNewComp">Crear Competición</button></div></div></div>
+
+  <!-- MODAL PERSONALIZAR EQUIPOS DE COMPETICIÓN -->
+  <div class="modal-backdrop" id="editCompTeamsModal"><div class="modal modal-lg"><div class="modal-header"><span id="ecCompTitle">Personalizar Equipos</span><button class="modal-close" onclick="closeModal('editCompTeamsModal')">&times;</button></div><div class="modal-body"><div class="flex-between"><div style="display:flex; align-items:center; gap:8px;"><label class="field-label mb-0">Cantidad de equipos:</label><input type="number" id="ecTeamCount" class="input-control tabular" style="width:76px;" min="2" max="24" /><button type="button" class="btn btn-sm" id="btnApplyEcCount">Ajustar</button></div><span class="hint-text">Edita nombres o asigna grupos</span></div><div id="ecTeamsList" class="comp-teams-grid"></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('editCompTeamsModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveCompTeams">Guardar Equipos</button></div></div></div>
+
+  <!-- MODAL REGISTRAR RESULTADO / ENFRENTAR EQUIPOS DE COMPETICIÓN -->
+  <div class="modal-backdrop" id="compMatchModal"><div class="modal"><div class="modal-header"><span id="cmModalTitle">Registrar Enfrentamiento y Resultado</span><button class="modal-close" onclick="closeModal('compMatchModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha</label><input type="date" id="cmDate" class="input-control" /></div><div id="cmPhaseWrap"><label class="field-label" id="cmRoundLabel">Jornada / Fase / Grupo</label><input type="text" id="cmRound" class="input-control" placeholder="Ej. Jornada 1 / Grupo A / Semifinal" /></div></div><div class="comp-vs-box"><div><label class="field-label">Equipo Local</label><select id="cmHomeTeam" class="input-control"></select></div><div><label class="field-label">Goles L</label><input type="number" id="cmHomeGoals" class="input-control tabular" min="0" value="1" /></div><div class="comp-vs-sep">vs</div><div><label class="field-label">Goles V</label><input type="number" id="cmAwayGoals" class="input-control tabular" min="0" value="0" /></div><div><label class="field-label">Equipo Visitante</label><select id="cmAwayTeam" class="input-control"></select></div></div><div><label class="field-label">Notas / Incidencias (opcional)</label><input type="text" id="cmNotes" class="input-control" placeholder="Ej. Definición por penales / Observación" /></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('compMatchModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveCompMatch">Guardar Resultado</button></div></div></div>
+
+  <!-- MODAL AGENDAR PARTIDO -->
+  <div class="modal-backdrop" id="scheduleMatchModal"><div class="modal"><div class="modal-header"><span>Agendar Nuevo Partido</span><button class="modal-close" onclick="closeModal('scheduleMatchModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha</label><input type="date" id="smDate" class="input-control" /></div><div><label class="field-label">Hora</label><input type="time" id="smTime" class="input-control tabular" value="18:30" /></div></div><div class="form-grid-2"><div><label class="field-label">Competición (Liga, Copa o Amistoso)</label><input type="text" id="smComp" list="compPresets" class="input-control" value="Liga Nacional" /></div><div><label class="field-label">Condición</label><select id="smVenue" class="input-control"><option value="Local">Local</option><option value="Visita">Visita</option></select></div></div><div><label class="field-label">Rival</label><input type="text" id="smRival" list="rivalPresets" class="input-control" placeholder="Ej. Real Sporting" /></div><div><label class="field-label">Reglas de convocatoria / Notas del encuentro</label><textarea id="smNotes" class="input-control" rows="2" placeholder="Ej. Máximo 5 cambios en 3 ventanas, estadio municipal..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('scheduleMatchModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveScheduledMatch">Guardar Partido</button></div></div></div>
+
+  <!-- MODAL UNIFICADO DE SESIÓN DE ENTRENAMIENTO -->
+  <div class="modal-backdrop" id="trainingSessionModal"><div class="modal modal-xl"><div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="tsModalTitle">Programar Sesión de Entrenamiento</span><span class="match-type-badge type-analyzed" id="trScopeBadge">Grupal</span></div><button class="modal-close" onclick="closeModal('trainingSessionModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div><label class="field-label">Fecha</label><input type="date" id="trDate" class="input-control" /></div><div><label class="field-label">Turno / Horario</label><select id="trTurn" class="input-control"><option value="Mañana (09:30)">Mañana (09:30)</option><option value="Mediodía (12:00)">Mediodía (12:00)</option><option value="Tarde (16:30)">Tarde (16:30)</option></select></div><div><label class="field-label">Carga de Trabajo</label><select id="trLoad" class="input-control"><option value="Baja">Baja (Recuperación)</option><option value="Media" selected>Media (Controlada)</option><option value="Alta">Alta (Exigente)</option></select></div><div id="trWeekStyleWrap"><label class="field-label">Estilo de la Semana</label><select id="trWeekStyle" class="input-control"><option value="Ataque">Ataque</option><option value="Posesión">Posesión</option><option value="Físico">Físico</option><option value="Equilibrado">Equilibrado</option><option value="Defensa">Defensa</option></select></div></div><div><label class="field-label">Título o Enfoque de la Sesión</label><input type="text" id="trTitle" class="input-control" placeholder="Ej. Salida de balón bajo presión y transiciones" /></div><div class="section-divider"><span class="field-label text-navy">Material Adjunto de la Sesión (Video / MP4, PDF o Enlace)</span><div class="form-grid-3"><div><label class="field-label">Tipo de recurso</label><select id="trMediaType" class="input-control"><option value="none">Sin adjunto</option><option value="video">Video / MP4</option><option value="pdf">Documento PDF</option><option value="link">Enlace externo (URL)</option></select></div><div id="trMediaFileWrap" style="display:none;"><label class="field-label">Archivo local (.mp4 / .pdf)</label><input type="file" id="trMediaFile" class="input-control" accept="video/mp4,video/*,application/pdf" /><span id="trMediaFileStatus" class="hint-text"></span></div><div id="trMediaUrlWrap" style="display:none;"><label class="field-label">O URL / Enlace directo</label><input type="text" id="trMediaUrl" class="input-control" placeholder="https://..." /></div><div id="trMediaLabelWrap" style="display:none;"><label class="field-label">Título del recurso</label><input type="text" id="trMediaLabel" class="input-control" placeholder="Ej. Video análisis rival" /></div></div></div><div class="section-divider"><div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades de la Sesión (Físico, Técnico, Táctico, Recuperación)</span><span class="hint-text" id="trActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddTrainingActivity">+ Agregar actividad</button></div><div id="trActivitiesContainer" class="stack-sm"></div></div><div><label class="field-label">Indicaciones generales del cuerpo técnico</label><textarea id="trNotes" class="input-control" rows="2" placeholder="Observaciones médicas, zonas de trabajo o variantes..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('trainingSessionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTrainingSession">Guardar Sesión</button></div></div></div>
+
+  <!-- MODAL VISOR DE VIDEO / PDF -->
+  <div class="modal-backdrop backdrop-priority" id="mediaPreviewModal"><div class="modal modal-lg"><div class="modal-header"><span id="mpModalTitle">Recurso de Entrenamiento</span><button class="modal-close" onclick="closeMediaPreview()">&times;</button></div><div class="modal-body" id="mpModalBody"></div></div></div>
+
+  <!-- MODAL ASIGNACIÓN RÁPIDA DE DORSAL / GOL + ASISTENCIA -->
+  <div class="modal-backdrop backdrop-priority" id="quickPlayerModal"><div class="modal quick-player-modal"><div class="modal-header modal-header-sm"><span id="qpModalTitle">Asignar Dorsal en Cancha</span><button class="modal-close" onclick="skipQuickPlayerAssign()">&times;</button></div><div class="modal-body modal-body-sm"><div id="qpEventSubtitle" class="text-royal text-xs"></div><div class="qp-dorsal-grid" id="qpDorsalGrid"></div><button type="button" class="btn btn-full" id="qpSkipBtn" onclick="skipQuickPlayerAssign()">Omitir / Sin dorsal (Esc)</button></div></div></div>
+
+  <!-- MODAL EVENTO EN ANÁLISIS EN VIVO (TARJETAS Y CAMBIOS) -->
+  <div class="modal-backdrop" id="liveEventModal"><div class="modal"><div class="modal-header"><span id="liveEvModalTitle">Registrar Evento</span><button class="modal-close" onclick="closeModal('liveEventModal')">&times;</button></div><div class="modal-body" id="liveEvModalBody"></div><div class="modal-footer"><button class="btn" onclick="closeModal('liveEventModal')">Cancelar</button><button class="btn btn-primary" id="btnConfirmLiveEv">Guardar Evento</button></div></div></div>
+
+  <!-- MODAL DISPONIBILIDAD DEL JUGADOR -->
+  <div class="modal-backdrop" id="availabilityModal"><div class="modal"><div class="modal-header"><span>Disponibilidad del Jugador</span><button class="modal-close" onclick="closeModal('availabilityModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Estado de Disponibilidad</label><select id="avStatus" class="input-control"><option value="Disponible">Disponible</option><option value="No disponible">No disponible</option></select></div><div id="avReasonWrap"><label class="field-label">Motivo</label><select id="avReason" class="input-control"><option value="Enfermedad">Enfermedad</option><option value="Viaje">Viaje</option><option value="Permiso">Permiso</option><option value="Expulsión">Expulsión</option><option value="Castigo">Castigo</option><option value="Lesión">Lesión</option></select></div></div><div class="form-grid-2"><div><label class="field-label">Fecha de registro</label><input type="date" id="avDate" class="input-control" /></div><div id="avUntilWrap"><label class="field-label">Regreso estimado (opcional)</label><input type="date" id="avUntil" class="input-control" /></div></div><div><label class="field-label">Detalle / Observación</label><textarea id="avNote" class="input-control" rows="2" placeholder="Ej. Permiso de viaje / Sanción disciplinaria..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('availabilityModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveAvailability">Guardar Disponibilidad</button></div></div></div>
+
+  <!-- MODAL INSPECTOR DE PUESTO TÁCTICO -->
+  <div class="modal-backdrop" id="tacSlotModal"><div class="modal modal-lg"><div class="modal-header"><span id="tacSlotModalTitle">Configurar Posición y Rol Táctico</span><button class="modal-close" onclick="closeModal('tacSlotModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Jugador asignado en este puesto</label><select id="tsPlayerSelect" class="input-control"></select></div><div><label class="field-label" id="tsPhasePosLabel">Posición en cancha</label><select id="tsPosSelect" class="input-control"></select></div></div><div id="tsValidationBanner" class="validation-banner"></div><div class="mode-switch"><button type="button" class="mode-btn active" data-tsmode="cp">Con Balón (Rol CP)</button><button type="button" class="mode-btn" data-tsmode="sp">Sin Balón (Rol SP)</button></div><div class="role-list-scroll" id="tsRoleOptions" style="max-height:240px;"></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('tacSlotModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTacSlot">Aplicar en Pizarra</button></div></div></div>
+
+  <!-- MODAL REDACTAR MENSAJE -->
+  <div class="modal-backdrop" id="composeModal"><div class="modal"><div class="modal-header"><span>Redactar Mensaje</span><button class="modal-close" onclick="closeModal('composeModal')">&times;</button></div><div class="modal-body"><div><span class="field-label">Tipo de envío</span><div class="mode-switch"><button type="button" class="mode-btn active" data-mode="individual">Individual</button><button type="button" class="mode-btn" data-mode="grupal">Grupal</button></div></div><div id="individualPicker"><label class="field-label" for="selectIndividual">Destinatario</label><select id="selectIndividual" class="input-control"></select></div><div id="groupPicker" style="display:none;"><span class="field-label">Grupos rápidos o selección múltiple</span><div class="chips-grid mb-sm" id="groupPresets"></div><div class="chips-grid" id="multiContacts"></div></div><div><label class="field-label" for="msgSubjectInput">Asunto</label><input type="text" id="msgSubjectInput" class="input-control" placeholder="Ej. Charla táctica previa" /></div><div><label class="field-label" for="msgBodyInput">Mensaje</label><textarea id="msgBodyInput" class="input-control" rows="4" placeholder="Escribe tu mensaje..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('composeModal')">Cancelar</button><button class="btn btn-primary" id="btnSendNew">Enviar Mensaje</button></div></div></div>
+
+  <!-- MODAL CASCADA PERFIL JUGADOR -->
+  <div class="modal-backdrop" id="roleSelectorModal"><div class="modal modal-lg"><div class="modal-header"><span>Configurar Posición y Roles Tácticos (CP / SP)</span><button class="modal-close" onclick="closeModal('roleSelectorModal')">&times;</button></div><div class="modal-body"><div class="cascade-layout"><div class="cascade-pos-list" id="cascadePosList"></div><div class="cascade-roles-col"><div class="suitability-bar"><span>Zona: <strong id="cascadePosLabel" class="text-navy"></strong></span><div class="suit-pills" id="suitPills"></div></div><div class="mode-switch"><button type="button" class="mode-btn active" data-rolemode="cp">Con Balón (Rol CP)</button><button type="button" class="mode-btn" data-rolemode="sp">Sin Balón (Rol SP)</button></div><div class="role-list-scroll" id="cascadeRoleOptions"></div></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('roleSelectorModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveRoles">Aplicar Posición y Roles</button></div></div></div>
+
+  <!-- MODAL AGREGAR JUGADOR -->
+  <div class="modal-backdrop" id="addPlayerModal"><div class="modal modal-xl"><div class="modal-header"><span>Agregar Nuevo Jugador</span><button class="modal-close" onclick="closeModal('addPlayerModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div class="span-2"><label class="field-label">Nombre completo</label><input type="text" id="npName" class="input-control" placeholder="Ej. Luciano Valente" /></div><div><label class="field-label">Dorsal</label><input type="number" id="npNumber" class="input-control" value="16" min="1" max="99" /></div><div><label class="field-label">Edad</label><input type="number" id="npAge" class="input-control" value="21" min="10" max="50" /></div></div><div class="form-grid-4"><div><label class="field-label">Nacionalidad</label><input type="text" id="npNat" class="input-control" value="Chileno" /></div><div><label class="field-label">Altura (cm)</label><input type="number" id="npHeight" class="input-control" value="180" /></div><div><label class="field-label">Peso (kg)</label><input type="number" step="0.1" id="npWeight" class="input-control" value="75" /></div><div><label class="field-label">Pierna hábil</label><select id="npFoot" class="input-control"><option>Derecha</option><option>Izquierda</option><option>Ambidiestro</option></select></div></div><div class="form-grid-2"><div><label class="field-label">Teléfono / Contacto del Jugador</label><input type="text" id="npPhone" class="input-control" placeholder="+56 9 1234 5678" /></div><div><label class="field-label">Personalidad</label><input type="text" id="npPersonality" class="input-control" value="Equilibrado" placeholder="Ej. Profesional, Líder, Determinado" /></div></div><div><div class="flex-between mb-xs"><span class="field-label mb-0 text-royal">Posiciones en Cancha y Roles Tácticos (selecciona puntos en la cancha)</span><span class="hint-text">Atributos iniciales: <strong class="text-navy">0</strong></span></div><div class="add-pitch-builder"><div><div class="horiz-pitch" id="npPitchMap" style="height:150px;"></div><div class="pitch-legend mb-xs"><span><span class="leg-dot dot-nat"></span>Natural</span><span><span class="leg-dot dot-efi"></span>Eficaz</span><span><span class="leg-dot dot-com"></span>Competente</span></div><div id="npAssignedSummary" class="assigned-summary"></div></div><div class="cascade-roles-col" style="height:245px;"><div class="suitability-bar"><span>Zona: <strong id="npSelectedPosLabel" class="text-navy"></strong></span><div class="suit-pills" id="npSuitPills"></div></div><div class="mode-switch"><button type="button" class="mode-btn active" data-nprolemode="cp">Rol Con Balón (CP)</button><button type="button" class="mode-btn" data-nprolemode="sp">Rol Sin Balón (SP)</button></div><div class="role-list-scroll" id="npRoleOptions"></div></div></div></div><div class="form-grid-2"><div><label class="field-label">Foto (Subir archivo)</label><input type="file" id="npPhotoFile" accept="image/*" class="input-control" /></div><div><label class="field-label">O URL de foto</label><input type="text" id="npPhotoUrl" class="input-control" placeholder="https://..." /></div></div><div class="form-grid-2"><div><span class="field-label text-royal">Contacto de Emergencia</span><div class="form-grid-3"><input type="text" id="npEmName" class="input-control" placeholder="Nombre" /><input type="text" id="npEmRel" class="input-control" placeholder="Parentesco" /><input type="text" id="npEmPhone" class="input-control" placeholder="Teléfono" /></div></div><div><span class="field-label text-success">Registro Médico Inicial</span><div class="form-grid-3"><select id="npMedStatus" class="input-control"><option value="Apto">Apto</option><option value="Precaución">Precaución</option><option value="Lesionado">Lesionado</option></select><input type="text" id="npBlood" class="input-control" placeholder="Sangre" value="O+" /><input type="text" id="npAllergies" class="input-control" placeholder="Alergias" value="Ninguna" /></div></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('addPlayerModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveNewPlayer">Guardar Jugador</button></div></div></div>
+
+  <!-- MODAL EDITAR DATOS DEL JUGADOR EXISTENTE -->
+  <div class="modal-backdrop" id="editPlayerModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <span id="epModalTitle">Editar Datos del Jugador</span>
+        <button class="modal-close" onclick="closeModal('editPlayerModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="ep-photo-row">
+          <img id="epPhotoImg" class="ep-photo-preview" src="" alt="Foto del jugador" />
+          <div class="form-grid-2" style="flex:1;">
+            <div>
+              <label class="field-label">Cambiar Foto (Subir archivo)</label>
+              <input type="file" id="epPhotoFile" accept="image/*" class="input-control" />
+            </div>
+            <div>
+              <label class="field-label">O URL de Foto</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="epPhotoUrl" class="input-control" placeholder="https://..." />
+                <button type="button" class="btn btn-sm" id="btnClearEpPhoto" title="Volver al avatar con iniciales y dorsal">Avatar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-4">
+          <div class="span-2"><label class="field-label">Nombre Completo *</label><input type="text" id="epName" class="input-control" /></div>
+          <div><label class="field-label">Dorsal</label><input type="number" id="epNumber" class="input-control tabular" min="1" max="99" /></div>
+          <div><label class="field-label">Edad</label><input type="number" id="epAge" class="input-control tabular" min="10" max="50" /></div>
+        </div>
+
+        <div class="form-grid-4">
+          <div><label class="field-label">Nacionalidad</label><input type="text" id="epNat" class="input-control" /></div>
+          <div><label class="field-label">Altura (cm)</label><input type="number" id="epHeight" class="input-control tabular" min="100" max="230" /></div>
+          <div><label class="field-label">Peso (kg)</label><input type="number" step="0.1" id="epWeight" class="input-control tabular" min="30" max="140" /></div>
+          <div>
+            <label class="field-label">Pierna Hábil</label>
+            <select id="epFoot" class="input-control">
+              <option value="Derecha">Derecha</option>
+              <option value="Izquierda">Izquierda</option>
+              <option value="Ambidiestro">Ambidiestro</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div><label class="field-label">Teléfono / Contacto del Jugador</label><input type="text" id="epPhone" class="input-control" placeholder="+56 9 1234 5678" /></div>
+          <div><label class="field-label">Personalidad / Perfil</label><input type="text" id="epPersonality" class="input-control" placeholder="Ej. Profesional, Líder, Determinado" /></div>
+        </div>
+
+        <div class="section-divider">
+          <span class="field-label text-royal">Contacto de Emergencia</span>
+          <div class="form-grid-4">
+            <div><label class="field-label">Nombre</label><input type="text" id="epEmName" class="input-control" /></div>
+            <div><label class="field-label">Parentesco</label><input type="text" id="epEmRel" class="input-control" /></div>
+            <div><label class="field-label">Teléfono</label><input type="text" id="epEmPhone" class="input-control" /></div>
+            <div><label class="field-label">Notas Contacto</label><input type="text" id="epEmNotes" class="input-control" /></div>
+          </div>
+        </div>
+
+        <div class="section-divider">
+          <span class="field-label text-success">Ficha Médica Básica</span>
+          <div class="form-grid-3">
+            <div>
+              <label class="field-label">Estado Médico</label>
+              <select id="epMedStatus" class="input-control">
+                <option value="Apto">Apto</option>
+                <option value="Precaución">Precaución</option>
+                <option value="Lesionado">Lesionado</option>
+              </select>
+            </div>
+            <div><label class="field-label">Grupo Sanguíneo</label><input type="text" id="epMedBlood" class="input-control" /></div>
+            <div><label class="field-label">Alergias</label><input type="text" id="epMedAllergies" class="input-control" /></div>
+          </div>
+          <div style="margin-top:8px;">
+            <label class="field-label">Observaciones Médicas</label>
+            <input type="text" id="epMedNotes" class="input-control" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;">
+        <button type="button" class="btn btn-danger" id="btnDeleteEditPlayer">Eliminar Jugador</button>
+        <div style="display:flex; gap:10px;">
+          <button type="button" class="btn" onclick="closeModal('editPlayerModal')">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="btnSaveEditPlayer">Guardar Cambios</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL REGISTRAR PARTIDO INDIVIDUAL -->
+  <div class="modal-backdrop" id="logMatchModal"><div class="modal"><div class="modal-header"><span>Registrar Partido y Nota del Entrenador</span><button class="modal-close" onclick="closeModal('logMatchModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha del partido</label><input type="date" id="lmDate" class="input-control" /></div><div><label class="field-label">Competencia</label><input type="text" id="lmComp" list="compPresets" class="input-control" value="Liga Nacional" /></div></div><div class="form-grid-2"><div><label class="field-label">Rival</label><input type="text" id="lmOpponent" class="input-control" placeholder="Ej. Real Sporting" /></div><div><label class="field-label">Posición jugada</label><select id="lmPos" class="input-control"></select></div></div><div class="form-grid-3"><div><label class="field-label">Minutos</label><input type="number" id="lmMin" class="input-control tabular" value="90" min="0" max="130" /></div><div><label class="field-label">Goles</label><input type="number" id="lmGoals" class="input-control tabular" value="0" min="0" /></div><div><label class="field-label">Asistencias</label><input type="number" id="lmAssists" class="input-control tabular" value="0" min="0" /></div></div><div class="form-grid-3"><div><label class="field-label">Amarillas</label><input type="number" id="lmYellow" class="input-control tabular" value="0" min="0" max="2" /></div><div><label class="field-label">Rojas</label><input type="number" id="lmRed" class="input-control tabular" value="0" min="0" max="1" /></div><div><label class="field-label text-success">Nota Entrenador (1-10)</label><input type="number" step="0.1" id="lmRating" class="input-control tabular" value="7.0" min="1" max="10" /></div></div><div><label class="field-label">Observación</label><input type="text" id="lmNotes" class="input-control" placeholder="Ej. Muy sólido en la presión tras pérdida." /></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('logMatchModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveMatchLog">Guardar Partido</button></div></div></div>
+
+  <!-- MODAL MODIFICAR STATS -->
+  <div class="modal-backdrop" id="editStatsModal"><div class="modal modal-lg"><div class="modal-header"><span>Modificar Atributos del Jugador (0 - 20)</span><button class="modal-close" onclick="closeModal('editStatsModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha de aplicación</label><input type="date" id="statsDateInput" class="input-control" /></div><div><label class="field-label">Motivo / Nota</label><input type="text" id="statsNoteInput" class="input-control" placeholder="Ej. Evaluación inicial" /></div></div><div class="attrs-3col" id="editStatsGrid"></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('editStatsModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveStats">Guardar Cambios</button></div></div></div>
+
+  <!-- MODAL PRUEBAS FÍSICAS + EXTRAS -->
+  <div class="modal-backdrop" id="logTestModal"><div class="modal modal-lg"><div class="modal-header"><span id="ltModalTitle">Registrar Prueba Física y Pruebas Extras</span><button class="modal-close" onclick="closeModal('logTestModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Jugador</label><select id="testPlayerSelect" class="input-control"></select></div><div><label class="field-label">Fecha de aplicación</label><input type="date" id="testDateInput" class="input-control" /></div></div><div><label class="field-label">Evaluador</label><input type="text" id="testEvalInput" class="input-control" value="Sofía Vargas (Prep. Física)" /></div><div class="section-divider"><span class="field-label text-navy">Pruebas Estándar</span><div class="form-grid-3 mb-sm"><div><label class="field-label">Velocidad 30m (seg)</label><input type="number" step="0.01" id="testSprint" class="input-control" value="4.08" /></div><div><label class="field-label">Test Yo-Yo (Nivel)</label><input type="number" step="0.1" id="testYoyo" class="input-control" value="18.6" /></div><div><label class="field-label">Salto CMJ (cm)</label><input type="number" id="testCmj" class="input-control" value="42" /></div></div><div class="form-grid-2"><div><label class="field-label">Agilidad T-Test (seg)</label><input type="number" step="0.01" id="testAgility" class="input-control" value="9.45" /></div><div><label class="field-label">% Grasa Corporal</label><input type="number" step="0.1" id="testFat" class="input-control" value="9.8" /></div></div></div><div class="section-divider"><div class="flex-between mb-sm"><span class="field-label mb-0 text-royal">Pruebas Extras Personalizadas</span><button type="button" class="btn btn-sm" id="btnAddExtraTestRow">+ Agregar prueba extra</button></div><div id="extraTestsContainer" class="stack-sm"></div></div><div><label class="field-label">Observaciones físicas</label><textarea id="testNoteInput" class="input-control" rows="2"></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('logTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTest">Guardar Pruebas</button></div></div></div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+  <script src="bridge.js"></script>
+</body>
+</html>
