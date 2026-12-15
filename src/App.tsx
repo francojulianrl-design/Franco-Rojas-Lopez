@@ -35,6 +35,7 @@ import {
   TODAY,
   TqrEntry,
   TrainingSession,
+  createBlankPlayerTemplate,
   formatShortDateEs,
   getPosObj,
   getScheduledTestsForDate,
@@ -360,10 +361,11 @@ export default function App() {
                 }
               });
 
-              const prevCode = syncedAccessMapRef.current.get(p.id);
-              if (p.accessCode && p.accessCode !== '1902' && prevCode !== p.accessCode) {
-                syncedAccessMapRef.current.set(p.id, p.accessCode);
-                void saveCloudPlayerAccessCode(firebaseUser, p, p.accessCode).catch(() => {
+              const syncSig = `${p.name}|${p.number}|${p.posCode}|${p.accessCode || '1902'}|${p.clinicalStatus}`;
+              const prevSig = syncedAccessMapRef.current.get(p.id);
+              if (prevSig !== syncSig) {
+                syncedAccessMapRef.current.set(p.id, syncSig);
+                void saveCloudPlayerAccessCode(firebaseUser, p, p.accessCode || '1902').catch(() => {
                   syncedAccessMapRef.current.delete(p.id);
                 });
               }
@@ -494,6 +496,23 @@ export default function App() {
         medicalAssessments: { hooper, tqr, srpe, restq36 },
       };
     });
+
+    // Hydrate players synced from PC via Firestore even on a fresh mobile browser with empty localStorage
+    const existingSquadIds = new Set(mergedSquad.map((p) => Number(p.id)));
+    cloudPlayerAccess
+      .filter((doc) => !existingSquadIds.has(Number(doc.playerId)))
+      .sort((a, b) => Number(a.number) - Number(b.number))
+      .forEach((doc) => {
+        const base = createBlankPlayerTemplate(
+          Number(doc.playerId),
+          doc.name || `Jugador #${doc.number}`,
+          Number(doc.number) || 0,
+          doc.posCode || 'MC_C'
+        );
+        base.accessCode = doc.accessCode || '1902';
+        base.clinicalStatus = doc.clinicalStatus || 'Óptimo';
+        mergedSquad.push(base);
+      });
 
     const existingMsgIds = new Set(localClubState.messages.map((m) => String(m.id)));
     const existingFingerprints = new Set<string>();
@@ -1157,6 +1176,9 @@ export default function App() {
         <MobileCoachMatchApp
           state={clubState}
           toastMessage={toastMessage}
+          cloudEmail={cloudEmail}
+          cloudConnecting={cloudConnecting}
+          onConnectCloud={handleConnectCloud}
           onExit={() => setMobileDtMode(false)}
           onSaveMatch={handleSaveLiveMatch}
           onNotify={showToast}

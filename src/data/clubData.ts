@@ -1269,7 +1269,7 @@ export function aggregateMatchStats(
   };
 }
 
-function createBlankPlayerTemplate(
+export function createBlankPlayerTemplate(
   id: number,
   name: string,
   number: number,
