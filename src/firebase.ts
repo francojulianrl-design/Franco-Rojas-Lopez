@@ -13,6 +13,7 @@ import {
   deleteDoc,
   doc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   initializeFirestore,
   limit,
@@ -285,14 +286,18 @@ export async function saveCloudTraining(
           measureValue: '20 min',
         },
       ];
-  const cleanActivities = rawActs.slice(0, 12).map((a) => ({
-    type: (a.type || 'Táctico').trim().slice(0, 40) || 'Táctico',
-    exercise: (a.exercise || 'Ejercicio').trim().slice(0, 120) || 'Ejercicio',
-    description: (a.description || '').trim().slice(0, 300),
-    load: (a.load === 'Alta' || a.load === 'Baja' ? a.load : 'Media') as 'Baja' | 'Media' | 'Alta',
-    measureType: (a.measureType || 'Tiempo').trim().slice(0, 32) || 'Tiempo',
-    measureValue: (a.measureValue || '15 min').trim().slice(0, 60) || '15 min',
-  }));
+  const cleanActivities = rawActs.slice(0, 12).map((a) => {
+    const cleanUrl = (a.videoUrl || '').trim().slice(0, 400);
+    return {
+      type: (a.type || 'Táctico').trim().slice(0, 40) || 'Táctico',
+      exercise: (a.exercise || 'Ejercicio').trim().slice(0, 120) || 'Ejercicio',
+      description: (a.description || '').trim().slice(0, 300),
+      load: (a.load === 'Alta' || a.load === 'Baja' ? a.load : 'Media') as 'Baja' | 'Media' | 'Alta',
+      measureType: (a.measureType || 'Tiempo').trim().slice(0, 32) || 'Tiempo',
+      measureValue: (a.measureValue || '15 min').trim().slice(0, 60) || '15 min',
+      ...(cleanUrl ? { videoUrl: cleanUrl } : {}),
+    };
+  });
 
   const safeDate =
     /^\d{4}-\d{2}-\d{2}$/.test(input.date) ? input.date : '2026-12-09';
@@ -389,4 +394,85 @@ export async function saveCloudPlayerAccessCode(
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
+}
+
+export function subscribeCloudMessages(
+  user: FirebaseUser,
+  onData: (docs: CloudMessageDoc[]) => void,
+  onErr?: (err: Error) => void
+): () => void {
+  const path = 'clubMessages';
+  const isAdmin = isStaffAdminUser(user);
+  const q = isAdmin
+    ? query(collection(db, path), where('clubId', '==', CLUB_ID), limit(150))
+    : query(collection(db, path), where('authorUid', '==', user.uid), limit(100));
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items = snap.docs.map((d) => d.data() as CloudMessageDoc);
+      onData(items);
+    },
+    (err) => {
+      try {
+        handleFirestoreError(err, OperationType.LIST, path);
+      } catch (wrapped) {
+        if (onErr && wrapped instanceof Error) onErr(wrapped);
+      }
+    }
+  );
+}
+
+export async function saveCloudMessage(
+  user: FirebaseUser,
+  input: Omit<CloudMessageDoc, 'id' | 'clubId' | 'authorUid'>,
+  customId?: string
+): Promise<string> {
+  const id = sanitizeId(
+    customId || `cm_${input.playerId}_${Date.now()}_${Math.floor(Math.random() * 1000)}`
+  );
+  const path = `clubMessages/${id}`;
+  const cleanStr = (v: string, max: number, fallback: string) => {
+    const trimmed = (v || '').trim().slice(0, max);
+    return trimmed.length >= 2 ? trimmed : fallback;
+  };
+  try {
+    await setDoc(doc(db, 'clubMessages', id), {
+      id,
+      clubId: CLUB_ID,
+      playerId: Math.max(0, Math.min(99999, Math.trunc(input.playerId || 0))),
+      sender: cleanStr(input.sender, 80, 'Jugador'),
+      recipients: cleanStr(input.recipients, 80, 'Cuerpo Técnico'),
+      subject: cleanStr(input.subject, 140, 'Mensaje'),
+      body: cleanStr(input.body, 600, 'Mensaje'),
+      dateLabel: cleanStr(input.dateLabel, 32, 'Hoy'),
+      authorUid: user.uid,
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+  }
+}
+
+export async function wipeCloudDatabase(user: FirebaseUser): Promise<number> {
+  if (!isStaffAdminUser(user)) {
+    throw new Error('Solo el Administrador DT autorizado puede vaciar la nube.');
+  }
+  const collections = ['trainings', 'medicalResponses', 'playerAccess', 'clubMessages'] as const;
+  let deletedCount = 0;
+  for (const colName of collections) {
+    try {
+      const snap = await getDocs(
+        query(collection(db, colName), where('clubId', '==', CLUB_ID))
+      );
+      for (const docSnap of snap.docs) {
+        await deleteDoc(docSnap.ref);
+        deletedCount += 1;
+      }
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, colName);
+    }
+  }
+  return deletedCount;
 }

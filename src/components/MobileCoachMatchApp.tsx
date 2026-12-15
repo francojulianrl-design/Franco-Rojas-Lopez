@@ -1,0 +1,2308 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  ArrowLeftRight,
+  ArrowRight,
+  Calendar,
+  Check,
+  CheckCircle2,
+  Download,
+  Flame,
+  ListOrdered,
+  LogOut,
+  Pause,
+  Play,
+  RotateCcw,
+  Save,
+  Settings2,
+  Shield,
+  SlidersHorizontal,
+  Trash2,
+  Undo2,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  ClubState,
+  Player,
+  ScheduledMatch,
+  TODAY,
+  formatShortDateEs,
+  getPosObj,
+  getUpcomingUnplayedMatches,
+} from '../data/clubData';
+import {
+  ANALYSIS_ZONES,
+  AnalysisZoneDef,
+  HeatmapEventFilter,
+  LATERAL_COLUMNS,
+  LiveAnalysisEvent,
+  LiveMatchSession,
+  SavedPlayedMatchRecord,
+  StatsPeriodFilter,
+  buildSavedPlayedMatchRecord,
+  clearMobileLiveSession,
+  computeHeatmapData,
+  computeLiveStats,
+  createDefaultMobileLiveSession,
+  detectFormationShape,
+  exportLiveMatchCsv,
+  formatMatchClock,
+  getActiveAttackDirection,
+  getCombinedLineupEntries,
+  getLiveMinuteNumber,
+  getLiveOnPitchPlayers,
+  getSessionBaseSlots,
+  loadMobileLiveSession,
+  periodLabelText,
+  saveMobileLiveSession,
+} from '../utils/liveMatchEngine';
+import { FutbolInLogo } from './FutbolInLogo';
+
+type CoachTab = 'pitch' | 'heatmap' | 'stats' | 'events';
+
+interface MobileCoachMatchAppProps {
+  state: ClubState;
+  toastMessage: string | null;
+  onExit: () => void;
+  onSaveMatch: (record: SavedPlayedMatchRecord, scheduledId: string | null) => void;
+  onNotify: (msg: string) => void;
+}
+
+type QuickPlayerPrompt = {
+  eventId: string;
+  title: string;
+  subtitle: string;
+  mode: 'normal' | 'goal_scorer' | 'goal_assist';
+  excludePlayerId?: number;
+};
+
+type ConfirmDialogState = {
+  title: string;
+  description: string;
+  confirmLabel: string;
+  tone: 'gold' | 'danger' | 'emerald';
+  onConfirm: () => void;
+};
+
+function getHeatCellBg(count: number, maxCount: number, filterType: HeatmapEventFilter): string {
+  if (!count || maxCount <= 0) return 'rgba(11, 13, 17, 0.28)';
+  const r = Math.min(1, Math.max(0.25, count / maxCount));
+  if (filterType === 'Recuperación') return `rgba(22, 163, 74, ${(0.32 + r * 0.56).toFixed(2)})`;
+  if (filterType === 'Pérdida') return `rgba(220, 38, 38, ${(0.32 + r * 0.56).toFixed(2)})`;
+  if (filterType === 'Falta') return `rgba(217, 119, 6, ${(0.32 + r * 0.56).toFixed(2)})`;
+  if (filterType === 'Lateral') return `rgba(2, 132, 199, ${(0.28 + r * 0.52).toFixed(2)})`;
+  if (filterType === 'SetPieces') return `rgba(197, 143, 36, ${(0.28 + r * 0.54).toFixed(2)})`;
+  if (filterType === 'Remates') return `rgba(234, 88, 12, ${(0.34 + r * 0.54).toFixed(2)})`;
+  if (r < 0.45) return `rgba(243, 210, 122, ${(0.36 + r * 0.44).toFixed(2)})`;
+  if (r < 0.78) return `rgba(245, 158, 11, ${(0.48 + r * 0.34).toFixed(2)})`;
+  return `rgba(220, 38, 38, ${(0.6 + r * 0.3).toFixed(2)})`;
+}
+
+export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
+  state,
+  toastMessage,
+  onExit,
+  onSaveMatch,
+  onNotify,
+}) => {
+  const upcomingMatches = useMemo(
+    () => getUpcomingUnplayedMatches(state.scheduledMatches, state.playedMatches),
+    [state.scheduledMatches, state.playedMatches]
+  );
+
+  const [session, setSession] = useState<LiveMatchSession>(() => {
+    const saved = loadMobileLiveSession();
+    if (saved) return saved;
+    return createDefaultMobileLiveSession(upcomingMatches[0] || null);
+  });
+
+  const [activeTab, setActiveTab] = useState<CoachTab>('pitch');
+  const [setupSheetOpen, setSetupSheetOpen] = useState<boolean>(false);
+  const [selectedZone, setSelectedZone] = useState<AnalysisZoneDef | null>(null);
+  const [lateralSheetWing, setLateralSheetWing] = useState<'top' | 'bottom' | null>(null);
+  const [quickPlayerPrompt, setQuickPlayerPrompt] = useState<QuickPlayerPrompt | null>(null);
+  const [cardModalType, setCardModalType] = useState<'Amarilla' | 'Roja' | null>(null);
+  const [cardTeam, setCardTeam] = useState<'En Contra' | 'A Favor'>('En Contra');
+  const [cardPlayerId, setCardPlayerId] = useState<string>('');
+  const [cardMinute, setCardMinute] = useState<number>(1);
+  const [subModalOpen, setSubModalOpen] = useState<boolean>(false);
+  const [subOutId, setSubOutId] = useState<string>('');
+  const [subInId, setSubInId] = useState<string>('');
+  const [subMinute, setSubMinute] = useState<number>(1);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null);
+
+  const [statsPeriod, setStatsPeriod] = useState<StatsPeriodFilter>('ALL');
+  const [heatmapPeriod, setHeatmapPeriod] = useState<StatsPeriodFilter>('ALL');
+  const [heatmapFilter, setHeatmapFilter] = useState<HeatmapEventFilter>('ALL');
+  const [savedBanner, setSavedBanner] = useState<{ rival: string; score: string } | null>(null);
+
+  // Persist live session automatically so accidental refreshes never lose tagged events
+  useEffect(() => {
+    saveMobileLiveSession(session);
+  }, [session]);
+
+  // Auto-populate first upcoming match if session has no rival and no events yet
+  useEffect(() => {
+    if (!session.rival && session.events.length === 0 && upcomingMatches.length > 0) {
+      const next = upcomingMatches[0];
+      setSession((prev) =>
+        !prev.rival && prev.events.length === 0
+          ? {
+              ...prev,
+              scheduledId: next.id,
+              date: next.date || TODAY,
+              competition: next.competition || 'Liga Nacional',
+              rival: next.rival || '',
+              venue: next.venue || 'Local',
+            }
+          : prev
+      );
+    }
+  }, [upcomingMatches, session.rival, session.events.length]);
+
+  // Live 1-second match timer
+  useEffect(() => {
+    if (!session.running) return;
+    const id = window.setInterval(() => {
+      setSession((prev) =>
+        prev.running ? { ...prev, elapsedSeconds: (prev.elapsedSeconds || 0) + 1 } : prev
+      );
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [session.running]);
+
+  const activeDir = getActiveAttackDirection(session);
+  const curMin = getLiveMinuteNumber(session.elapsedSeconds, session.period);
+  const displayZones = useMemo(
+    () => (activeDir === 'right' ? ANALYSIS_ZONES : [...ANALYSIS_ZONES].reverse()),
+    [activeDir]
+  );
+
+  const pitchStats = useMemo(() => computeLiveStats(session.events, 'ALL'), [session.events]);
+  const filteredStats = useMemo(
+    () => computeLiveStats(session.events, statsPeriod),
+    [session.events, statsPeriod]
+  );
+  const heatmapData = useMemo(
+    () => computeHeatmapData(session.events, heatmapPeriod, heatmapFilter),
+    [session.events, heatmapPeriod, heatmapFilter]
+  );
+
+  const onPitchPlayers = useMemo(() => getLiveOnPitchPlayers(session, state), [session, state]);
+  const baseLineup = useMemo(() => getSessionBaseSlots(session, state), [session, state]);
+  const lineupEntries = useMemo(
+    () => getCombinedLineupEntries(baseLineup.cpSlots, baseLineup.spSlots),
+    [baseLineup]
+  );
+  const formationCP = useMemo(() => detectFormationShape(baseLineup.cpSlots), [baseLineup.cpSlots]);
+  const formationSP = useMemo(() => detectFormationShape(baseLineup.spSlots), [baseLineup.spSlots]);
+
+  const pushEvent = (
+    partial: Omit<LiveAnalysisEvent, 'id' | 'timestampSec' | 'minuteNum' | 'timeDisplay' | 'period'> & {
+      minuteNum?: number;
+      periodOverride?: LiveMatchSession['period'];
+    },
+    extraSessionPatch?: Partial<LiveMatchSession>
+  ): LiveAnalysisEvent => {
+    const sec = session.elapsedSeconds || 0;
+    const effectivePeriod = partial.periodOverride || session.period;
+    const newEv: LiveAnalysisEvent = {
+      id: `lev_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      timestampSec: sec,
+      minuteNum:
+        partial.minuteNum !== undefined ? partial.minuteNum : getLiveMinuteNumber(sec, effectivePeriod),
+      timeDisplay: formatMatchClock(sec),
+      period: effectivePeriod,
+      category: partial.category,
+      side: partial.side,
+      polarity: partial.polarity,
+      zoneId: partial.zoneId,
+      zoneLabel: partial.zoneLabel,
+      third: partial.third,
+      baseDetail: partial.baseDetail,
+      detail: partial.detail,
+      playerId: partial.playerId,
+      playerNumber: partial.playerNumber,
+      playerName: partial.playerName,
+      scorerId: partial.scorerId,
+      assistId: partial.assistId,
+      assistNumber: partial.assistNumber,
+      assistName: partial.assistName,
+      cardType: partial.cardType,
+      outId: partial.outId,
+      inId: partial.inId,
+    };
+    setSession((prev) => ({
+      ...prev,
+      ...(extraSessionPatch || {}),
+      events: [newEv, ...prev.events],
+    }));
+    return newEv;
+  };
+
+  const handleLoadScheduledMatch = (match: ScheduledMatch) => {
+    setSession((prev) => ({
+      ...prev,
+      scheduledId: match.id,
+      date: match.date || TODAY,
+      competition: match.competition || 'Liga Nacional',
+      rival: match.rival || '',
+      venue: match.venue || 'Local',
+    }));
+    setSavedBanner(null);
+    onNotify(`Partido cargado: vs ${match.rival}`);
+  };
+
+  const handleAdvanceStage = () => {
+    if (session.period === 'PRE') {
+      const dirTxt = (session.dir1T || 'right') === 'right' ? 'Ataca Derecha' : 'Ataca Izquierda';
+      const sec = 0;
+      const ev: LiveAnalysisEvent = {
+        id: `lev_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        timestampSec: sec,
+        minuteNum: 1,
+        timeDisplay: '00:00',
+        period: '1T',
+        category: 'Período',
+        side: 'neutral',
+        polarity: 'period',
+        zoneLabel: 'General',
+        detail: `Inicio 1er Tiempo (${dirTxt})`,
+      };
+      setSession((prev) => ({
+        ...prev,
+        elapsedSeconds: 0,
+        period: '1T',
+        running: true,
+        events: [ev, ...prev.events],
+      }));
+      onNotify(`1er Tiempo iniciado (${dirTxt})`);
+      return;
+    }
+
+    if (session.period === '1T') {
+      setConfirmDialog({
+        title: 'Cerrar 1er Tiempo',
+        description: `Se pausará el minutero en ${formatMatchClock(session.elapsedSeconds)} y pasarás al Entretiempo.`,
+        confirmLabel: 'Cerrar 1T',
+        tone: 'gold',
+        onConfirm: () => {
+          pushEvent(
+            {
+              category: 'Período',
+              side: 'neutral',
+              polarity: 'period',
+              zoneLabel: 'General',
+              periodOverride: 'HT',
+              detail: `Fin 1er Tiempo (${formatMatchClock(session.elapsedSeconds)})`,
+            },
+            { running: false, period: 'HT' }
+          );
+          onNotify('1er Tiempo cerrado · Entretiempo');
+          setConfirmDialog(null);
+        },
+      });
+      return;
+    }
+
+    if (session.period === 'HT') {
+      const halfSec = Math.max(1, Number(session.halfMinutes) || 45) * 60;
+      const nextSec = session.elapsedSeconds < halfSec ? halfSec : session.elapsedSeconds;
+      const d2 = (session.dir1T || 'right') === 'right' ? 'left' : 'right';
+      const dirTxt = d2 === 'right' ? 'Ataca Derecha' : 'Ataca Izquierda';
+      const ev: LiveAnalysisEvent = {
+        id: `lev_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        timestampSec: nextSec,
+        minuteNum: getLiveMinuteNumber(nextSec, '2T'),
+        timeDisplay: formatMatchClock(nextSec),
+        period: '2T',
+        category: 'Período',
+        side: 'neutral',
+        polarity: 'period',
+        zoneLabel: 'General',
+        detail: `Comienzo 2do Tiempo (${dirTxt})`,
+      };
+      setSession((prev) => ({
+        ...prev,
+        elapsedSeconds: nextSec,
+        period: '2T',
+        running: true,
+        events: [ev, ...prev.events],
+      }));
+      onNotify(`2do Tiempo iniciado (${dirTxt})`);
+      return;
+    }
+
+    if (session.period === '2T') {
+      setConfirmDialog({
+        title: 'Finalizar Partido',
+        description: `Marcador actual: Mi Club ${session.goalsFor} - ${session.goalsAgainst} ${session.rival || 'Rival'}. Se detendrá el minutero para que puedas guardar el partido.`,
+        confirmLabel: 'Finalizar Partido',
+        tone: 'danger',
+        onConfirm: () => {
+          pushEvent(
+            {
+              category: 'Período',
+              side: 'neutral',
+              polarity: 'period',
+              zoneLabel: 'General',
+              periodOverride: 'FT',
+              detail: `Final del Partido (${session.goalsFor} - ${session.goalsAgainst})`,
+            },
+            { running: false, period: 'FT' }
+          );
+          onNotify('Partido finalizado · Listo para guardar');
+          setConfirmDialog(null);
+        },
+      });
+    }
+  };
+
+  const handleToggleTimer = () => {
+    if (session.period === 'PRE') {
+      handleAdvanceStage();
+      return;
+    }
+    if (session.period === 'HT' || session.period === 'FT') return;
+    setSession((prev) => ({ ...prev, running: !prev.running }));
+  };
+
+  const handleNudgeClock = (deltaSec: number) => {
+    setSession((prev) => ({
+      ...prev,
+      elapsedSeconds: Math.max(0, (prev.elapsedSeconds || 0) + deltaSec),
+    }));
+  };
+
+  const handleRecordEdgeEvent = (
+    category: 'Córner' | 'Lateral' | 'Saque de Puerta',
+    locationLabel: string,
+    side: 'A Favor' | 'En Contra'
+  ) => {
+    const polarity = side === 'A Favor' ? 'favor' : 'contra';
+    const baseDetail = `${category} (${side}) • ${locationLabel}`;
+    const ev = pushEvent({
+      category,
+      side,
+      polarity,
+      zoneLabel: locationLabel,
+      baseDetail,
+      detail: baseDetail,
+    });
+    onNotify(`${category} ${side} (${locationLabel}) · ${ev.minuteNum}'`);
+  };
+
+  const handleZoneAction = (
+    zone: AnalysisZoneDef,
+    action: 'Recuperación' | 'Pérdida' | 'Falta Favor' | 'Falta Contra'
+  ) => {
+    setSelectedZone(null);
+    if (action === 'Recuperación' || action === 'Pérdida') {
+      const polarity = action === 'Recuperación' ? 'favor' : 'contra';
+      const side = action === 'Recuperación' ? 'A Favor' : 'En Contra';
+      const baseDetail = `${action} — ${zone.label}`;
+      const ev = pushEvent({
+        category: action,
+        side,
+        polarity,
+        zoneId: zone.id,
+        zoneLabel: zone.label,
+        third: zone.third,
+        baseDetail,
+        detail: baseDetail,
+      });
+      if (action === 'Recuperación' && onPitchPlayers.length > 0) {
+        setQuickPlayerPrompt({
+          eventId: ev.id,
+          title: 'Asignar Recuperación',
+          subtitle: `${zone.label} · ${ev.timeDisplay} (${ev.minuteNum}')`,
+          mode: 'normal',
+        });
+      } else {
+        onNotify(`${action} (${zone.short}) · ${ev.minuteNum}'`);
+      }
+      return;
+    }
+
+    const side = action === 'Falta Favor' ? 'A Favor' : 'En Contra';
+    const polarity = side === 'A Favor' ? 'favor' : 'contra';
+    const baseDetail = `Falta (${side}) — ${zone.label}`;
+    const ev = pushEvent({
+      category: 'Falta',
+      side,
+      polarity,
+      zoneId: zone.id,
+      zoneLabel: zone.label,
+      third: zone.third,
+      baseDetail,
+      detail: baseDetail,
+    });
+    if (onPitchPlayers.length > 0) {
+      setQuickPlayerPrompt({
+        eventId: ev.id,
+        title: `Asignar Falta (${side})`,
+        subtitle: `${zone.label} · ${ev.timeDisplay} (${ev.minuteNum}')`,
+        mode: 'normal',
+      });
+    } else {
+      onNotify(`Falta ${side} (${zone.short}) · ${ev.minuteNum}'`);
+    }
+  };
+
+  const handleQuickPadEvent = (
+    category: 'Disparo al Arco' | 'Disparo Desviado',
+    side: 'A Favor' | 'En Contra'
+  ) => {
+    const polarity = side === 'A Favor' ? 'favor' : 'contra';
+    const baseDetail = `${category} (${side})`;
+    const ev = pushEvent({
+      category,
+      side,
+      polarity,
+      zoneLabel: 'Zona Ofensiva',
+      baseDetail,
+      detail: baseDetail,
+    });
+    if (side === 'A Favor' && onPitchPlayers.length > 0) {
+      setQuickPlayerPrompt({
+        eventId: ev.id,
+        title: `Asignar ${category}`,
+        subtitle: `${ev.timeDisplay} (${ev.minuteNum}')`,
+        mode: 'normal',
+      });
+    } else {
+      onNotify(`${category} ${side} · ${ev.minuteNum}'`);
+    }
+  };
+
+  const handleRecordGoal = (side: 'A Favor' | 'En Contra') => {
+    if (side === 'A Favor') {
+      const baseDetail = 'Gol A Favor (Mi Club FC)';
+      const ev = pushEvent(
+        {
+          category: 'Gol',
+          side: 'A Favor',
+          polarity: 'favor',
+          zoneLabel: 'Área Rival',
+          baseDetail,
+          detail: baseDetail,
+        },
+        { goalsFor: (session.goalsFor || 0) + 1 }
+      );
+      if (onPitchPlayers.length > 0) {
+        setQuickPlayerPrompt({
+          eventId: ev.id,
+          title: 'Gol A Favor — Autor',
+          subtitle: `${ev.timeDisplay} (${ev.minuteNum}') · Paso 1 de 2`,
+          mode: 'goal_scorer',
+        });
+      } else {
+        onNotify(`¡Gol a favor registrado! (${ev.minuteNum}')`);
+      }
+    } else {
+      const baseDetail = `Gol En Contra (${session.rival || 'Rival'})`;
+      const ev = pushEvent(
+        {
+          category: 'Gol',
+          side: 'En Contra',
+          polarity: 'contra',
+          zoneLabel: 'Área Propia',
+          baseDetail,
+          detail: baseDetail,
+        },
+        { goalsAgainst: (session.goalsAgainst || 0) + 1 }
+      );
+      onNotify(`Gol rival registrado · ${ev.minuteNum}'`);
+    }
+  };
+
+  const handleAssignQuickPlayer = (player: Player) => {
+    if (!quickPlayerPrompt) return;
+    const surname = player.name.trim().split(' ').slice(-1)[0];
+
+    if (quickPlayerPrompt.mode === 'goal_scorer') {
+      setSession((prev) => ({
+        ...prev,
+        events: prev.events.map((ev) =>
+          ev.id === quickPlayerPrompt.eventId
+            ? {
+                ...ev,
+                playerId: player.id,
+                playerNumber: player.number,
+                playerName: player.name,
+                scorerId: player.id,
+                detail: `Gol • #${player.number} ${surname}`,
+              }
+            : ev
+        ),
+      }));
+      setQuickPlayerPrompt({
+        eventId: quickPlayerPrompt.eventId,
+        title: '¿Quién dio la asistencia?',
+        subtitle: `Gol de #${player.number} ${surname} · Paso 2 de 2`,
+        mode: 'goal_assist',
+        excludePlayerId: player.id,
+      });
+      return;
+    }
+
+    if (quickPlayerPrompt.mode === 'goal_assist') {
+      setSession((prev) => ({
+        ...prev,
+        events: prev.events.map((ev) => {
+          if (ev.id !== quickPlayerPrompt.eventId) return ev;
+          const scNum = ev.playerNumber ? `#${ev.playerNumber} ` : '';
+          const scName = ev.playerName ? ev.playerName.trim().split(' ').slice(-1)[0] : 'Mi Club';
+          return {
+            ...ev,
+            assistId: player.id,
+            assistNumber: player.number,
+            assistName: player.name,
+            detail: `Gol • ${scNum}${scName} (Asis: #${player.number} ${surname})`,
+          };
+        }),
+      }));
+      onNotify(`Gol + asistencia de #${player.number} ${surname}`);
+      setQuickPlayerPrompt(null);
+      return;
+    }
+
+    setSession((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) =>
+        ev.id === quickPlayerPrompt.eventId
+          ? {
+              ...ev,
+              playerId: player.id,
+              playerNumber: player.number,
+              playerName: player.name,
+              detail: `${ev.baseDetail || ev.detail} • #${player.number} ${surname}`,
+            }
+          : ev
+      ),
+    }));
+    onNotify(`Asignado a #${player.number} ${surname}`);
+    setQuickPlayerPrompt(null);
+  };
+
+  const openCardModal = (type: 'Amarilla' | 'Roja') => {
+    setCardModalType(type);
+    setCardTeam('En Contra');
+    setCardPlayerId('');
+    setCardMinute(Math.max(1, curMin));
+  };
+
+  const handleConfirmCard = () => {
+    if (!cardModalType) return;
+    const pid = cardTeam === 'En Contra' && cardPlayerId ? Number(cardPlayerId) : null;
+    const p = pid ? state.squad.find((x) => x.id === pid) : null;
+    const detail =
+      cardTeam === 'En Contra'
+        ? `Tarjeta ${cardModalType} (Mi Club${p ? `: #${p.number} ${p.name}` : ''})`
+        : `Tarjeta ${cardModalType} al Rival`;
+    pushEvent({
+      category: cardModalType === 'Amarilla' ? 'Tarjeta Amarilla' : 'Tarjeta Roja',
+      cardType: cardModalType,
+      side: cardTeam,
+      polarity: cardTeam === 'A Favor' ? 'amber' : 'contra',
+      playerId: pid,
+      playerNumber: p?.number || null,
+      playerName: p?.name || '',
+      zoneLabel: 'General',
+      minuteNum: Math.max(1, cardMinute),
+      detail,
+    });
+    onNotify(`Tarjeta ${cardModalType} registrada`);
+    setCardModalType(null);
+  };
+
+  const openSubModal = () => {
+    const onPitchIds = new Set(onPitchPlayers.map((p) => p.id));
+    const bench = state.squad.filter((p) => !onPitchIds.has(p.id));
+    setSubOutId(String(onPitchPlayers[0]?.id || state.squad[0]?.id || ''));
+    setSubInId(String(bench[0]?.id || state.squad[1]?.id || state.squad[0]?.id || ''));
+    setSubMinute(Math.max(1, curMin));
+    setSubModalOpen(true);
+  };
+
+  const handleConfirmSub = () => {
+    const outId = Number(subOutId);
+    const inId = Number(subInId);
+    if (!outId || !inId) {
+      onNotify('Selecciona el jugador que sale y el que entra');
+      return;
+    }
+    const pOut = state.squad.find((x) => x.id === outId);
+    const pIn = state.squad.find((x) => x.id === inId);
+    pushEvent({
+      category: 'Cambio',
+      side: 'A Favor',
+      polarity: 'favor',
+      outId,
+      inId,
+      playerNumber: pIn?.number || null,
+      playerName: pIn?.name || '',
+      zoneLabel: 'Banca',
+      minuteNum: Math.max(1, subMinute),
+      detail: `Cambio: Sale #${pOut?.number ?? '-'} ${pOut?.name ?? '-'} -> Entra #${pIn?.number ?? '-'} ${pIn?.name ?? '-'}`,
+    });
+    onNotify(`Cambio registrado (${subMinute}')`);
+    setSubModalOpen(false);
+  };
+
+  const handleDeleteEvent = (evId: string) => {
+    setSession((prev) => {
+      const target = prev.events.find((e) => e.id === evId);
+      let goalsFor = prev.goalsFor;
+      let goalsAgainst = prev.goalsAgainst;
+      if (target?.category === 'Gol') {
+        if (target.side === 'A Favor') goalsFor = Math.max(0, goalsFor - 1);
+        else goalsAgainst = Math.max(0, goalsAgainst - 1);
+      }
+      return {
+        ...prev,
+        goalsFor,
+        goalsAgainst,
+        events: prev.events.filter((e) => e.id !== evId),
+      };
+    });
+    onNotify('Evento eliminado');
+  };
+
+  const handleUndoLast = () => {
+    if (session.events.length === 0) {
+      onNotify('No hay eventos para deshacer');
+      return;
+    }
+    handleDeleteEvent(session.events[0].id);
+  };
+
+  const handleAssignStarter = (entryIdx: number, newPidStr: string) => {
+    const base = getSessionBaseSlots(session, state);
+    const nextCp = JSON.parse(JSON.stringify(base.cpSlots));
+    const nextSp = JSON.parse(JSON.stringify(base.spSlots));
+    const entries = getCombinedLineupEntries(nextCp, nextSp);
+    const entry = entries[entryIdx];
+    if (!entry) return;
+    const newPid = newPidStr ? Number(newPidStr) : null;
+    const assignInArr = (arr: typeof nextCp, slotIdx: number | null) => {
+      if (slotIdx === null || !arr[slotIdx]) return;
+      if (newPid) {
+        const dup = arr.find(
+          (s: { playerId: number | null; slotIdx: number }) =>
+            s.playerId === newPid && s.slotIdx !== slotIdx
+        );
+        if (dup) dup.playerId = arr[slotIdx].playerId;
+      }
+      arr[slotIdx].playerId = newPid;
+    };
+    assignInArr(nextCp, entry.cpSlotIdx);
+    assignInArr(nextSp, entry.spSlotIdx);
+    setSession((prev) => ({
+      ...prev,
+      submittedCpSlots: nextCp,
+      submittedSpSlots: nextSp,
+    }));
+  };
+
+  const handleRequestSaveMatch = () => {
+    if (!session.rival.trim()) {
+      setSetupSheetOpen(true);
+      onNotify('Ingresa o elige el rival antes de guardar el partido');
+      return;
+    }
+    setConfirmDialog({
+      title: 'Guardar Partido en Historial',
+      description: `Se guardará Mi Club ${session.goalsFor} - ${session.goalsAgainst} ${session.rival} con ${session.events.length} eventos registrados y estadísticas completas para el portal DT.`,
+      confirmLabel: 'Guardar Partido',
+      tone: 'emerald',
+      onConfirm: () => {
+        const pausedSession: LiveMatchSession = { ...session, running: false };
+        const record = buildSavedPlayedMatchRecord(pausedSession, state);
+        onSaveMatch(record, pausedSession.scheduledId);
+        const remainingUpcoming = upcomingMatches.filter((m) => m.id !== pausedSession.scheduledId);
+        clearMobileLiveSession();
+        setSession(createDefaultMobileLiveSession(remainingUpcoming[0] || null));
+        setSavedBanner({
+          rival: record.rival,
+          score: `${record.goalsFor} - ${record.goalsAgainst}`,
+        });
+        setConfirmDialog(null);
+      },
+    });
+  };
+
+  const handleRequestReset = () => {
+    setConfirmDialog({
+      title: 'Reiniciar Análisis en Vivo',
+      description: 'Se borrará el reloj y todos los eventos de esta sesión sin guardarlos.',
+      confirmLabel: 'Reiniciar',
+      tone: 'danger',
+      onConfirm: () => {
+        clearMobileLiveSession();
+        setSession(createDefaultMobileLiveSession(upcomingMatches[0] || null));
+        setSavedBanner(null);
+        onNotify('Sesión reiniciada');
+        setConfirmDialog(null);
+      },
+    });
+  };
+
+  const renderCornerBtn = (endSide: 'left' | 'right', verticalPos: 'top' | 'bottom') => {
+    const isAttackingEnd =
+      (endSide === 'right' && activeDir === 'right') ||
+      (endSide === 'left' && activeDir === 'left');
+    const side: 'A Favor' | 'En Contra' = isAttackingEnd ? 'A Favor' : 'En Contra';
+    const wing =
+      activeDir === 'right'
+        ? verticalPos === 'top'
+          ? 'Izq'
+          : 'Der'
+        : verticalPos === 'top'
+          ? 'Der'
+          : 'Izq';
+    const zoneLabel = `${isAttackingEnd ? 'Córner Ofensivo' : 'Córner Defensivo'} (${wing})`;
+    return (
+      <button
+        type="button"
+        onClick={() => handleRecordEdgeEvent('Córner', zoneLabel, side)}
+        className={`min-h-[44px] px-2 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center leading-tight active:scale-[0.97] transition-transform ${
+          isAttackingEnd
+            ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
+            : 'bg-rose-500/15 border-rose-400/40 text-rose-200 hover:bg-rose-500/25'
+        }`}
+      >
+        <span className="text-[9px] uppercase tracking-wider opacity-80">
+          {isAttackingEnd ? 'Of.' : 'Def.'} {wing}
+        </span>
+        <span>Córner {isAttackingEnd ? '+' : '-'}</span>
+      </button>
+    );
+  };
+
+  const renderLateralTrigger = (verticalPos: 'top' | 'bottom') => {
+    const wingName =
+      activeDir === 'right'
+        ? verticalPos === 'top'
+          ? 'Izquierda'
+          : 'Derecha'
+        : verticalPos === 'top'
+          ? 'Derecha'
+          : 'Izquierda';
+    return (
+      <button
+        type="button"
+        onClick={() => setLateralSheetWing(verticalPos)}
+        className="min-h-[44px] px-2.5 rounded-xl bg-[#161B26] border border-white/15 hover:border-[#F3D27A]/50 text-slate-100 text-[11px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+      >
+        <ArrowLeftRight className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+        <span className="truncate">Lateral Banda {wingName}</span>
+      </button>
+    );
+  };
+
+  const renderGoalKickBtn = (endSide: 'left' | 'right') => {
+    const isRivalGoal =
+      (endSide === 'right' && activeDir === 'right') ||
+      (endSide === 'left' && activeDir === 'left');
+    if (isRivalGoal) {
+      return (
+        <button
+          type="button"
+          onClick={() => handleRecordEdgeEvent('Saque de Puerta', 'Arco Rival', 'En Contra')}
+          className="min-h-[44px] rounded-xl bg-rose-500/12 border border-rose-400/35 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98]"
+        >
+          <span>Saque Puerta Rival (-)</span>
+        </button>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => handleRecordEdgeEvent('Saque de Puerta', 'Arco Propio', 'A Favor')}
+        className="min-h-[44px] rounded-xl bg-emerald-500/12 border border-emerald-400/35 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98]"
+      >
+        <span>Saque Puerta Propio (+)</span>
+      </button>
+    );
+  };
+
+  const lateralModalCols =
+    activeDir === 'right' ? LATERAL_COLUMNS : [...LATERAL_COLUMNS].reverse();
+  const lateralModalWingShort =
+    lateralSheetWing === null
+      ? ''
+      : activeDir === 'right'
+        ? lateralSheetWing === 'top'
+          ? 'Izq'
+          : 'Der'
+        : lateralSheetWing === 'top'
+          ? 'Der'
+          : 'Izq';
+
+  const lastEvent = session.events[0] || null;
+  const onPitchIdSet = useMemo(() => new Set(onPitchPlayers.map((p) => p.id)), [onPitchPlayers]);
+  const benchPlayers = useMemo(
+    () => state.squad.filter((p) => !onPitchIdSet.has(p.id)),
+    [state.squad, onPitchIdSet]
+  );
+
+  const stageLabel =
+    session.period === 'PRE'
+      ? 'Iniciar 1T'
+      : session.period === '1T'
+        ? 'Terminar 1T'
+        : session.period === 'HT'
+          ? `Iniciar 2T (${session.halfMinutes}:00)`
+          : session.period === '2T'
+            ? 'Finalizar'
+            : 'Guardar Partido';
+
+  return (
+    <div className="flex flex-col h-full w-full bg-[#090B10] text-slate-100 relative overflow-hidden">
+      {/* Compact Sticky Top Header (48px) */}
+      <header className="h-12 px-3 bg-[#0B0D11] border-b border-white/10 flex items-center justify-between gap-2 shrink-0 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <FutbolInLogo className="h-6 w-auto shrink-0" uid="mob_coach_hdr" />
+          <div className="min-w-0">
+            <div className="text-xs font-display font-bold text-[#F3D27A] truncate leading-tight">
+              DT · Partido en Vivo
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSetupSheetOpen(true)}
+            aria-label="Configurar partido"
+            className="min-h-[38px] min-w-[38px] px-2 rounded-lg bg-white/8 hover:bg-white/14 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
+          >
+            <Settings2 className="w-3.5 h-3.5 text-[#F3D27A]" />
+            <span>Partido</span>
+          </button>
+          <button
+            type="button"
+            onClick={onExit}
+            aria-label="Salir del modo cuerpo técnico"
+            className="min-h-[38px] px-2.5 rounded-lg bg-white/8 hover:bg-white/14 text-slate-300 hover:text-white text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Salir</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Scrollable Main Content */}
+      <main className="flex-1 overflow-y-auto px-3 pt-3 pb-20 space-y-3">
+        {/* Saved confirmation banner */}
+        {savedBanner && (
+          <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-3 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-emerald-200 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="truncate">
+                Guardado: <strong>vs {savedBanner.rival}</strong> ({savedBanner.score}) en Historial
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSavedBanner(null)}
+              className="text-emerald-300 p-1"
+              aria-label="Cerrar aviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Live Scoreboard & Timer Card */}
+        <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2.5">
+          {/* Match header line */}
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setSetupSheetOpen(true)}
+              className="flex items-center gap-1.5 text-left min-w-0 group"
+            >
+              <Calendar className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+              <span className="text-[11px] text-slate-300 truncate group-hover:text-white">
+                {session.competition || 'Liga Nacional'} · {session.venue} ·{' '}
+                {formatShortDateEs(session.date || TODAY)}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSetupSheetOpen(true)}
+              className="text-[11px] font-bold text-[#F3D27A] whitespace-nowrap shrink-0"
+            >
+              Cambiar →
+            </button>
+          </div>
+
+          {/* Score + Clock */}
+          <div className="flex items-center justify-between gap-2 py-1 border-y border-white/[0.08]">
+            <div className="min-w-0">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Marcador en Vivo
+              </div>
+              <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                <span className="text-xs font-semibold text-slate-200">Mi Club</span>
+                <span className="font-mono tabular-nums text-2xl font-extrabold text-white tracking-tight">
+                  {session.goalsFor} - {session.goalsAgainst}
+                </span>
+                <span className="text-xs font-semibold text-[#F3D27A] truncate max-w-[115px]">
+                  {session.rival || 'Sin rival'}
+                </span>
+              </div>
+            </div>
+
+            <div className="text-right shrink-0">
+              <div
+                className={`font-mono tabular-nums text-2xl font-extrabold leading-none ${
+                  session.running ? 'text-emerald-400' : 'text-white'
+                }`}
+              >
+                {formatMatchClock(session.elapsedSeconds)}
+              </div>
+              <div className="text-[11px] font-semibold text-slate-400 mt-1 font-mono tabular-nums">
+                {periodLabelText(session.period)} · Min {curMin}'
+              </div>
+            </div>
+          </div>
+
+          {/* Clock Controls */}
+          <div className="flex items-center gap-1.5">
+            {(session.period === '1T' || session.period === '2T') && (
+              <button
+                type="button"
+                onClick={handleToggleTimer}
+                className="min-h-[44px] px-3 rounded-xl bg-white/10 hover:bg-white/15 text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                {session.running ? (
+                  <>
+                    <Pause className="w-3.5 h-3.5 text-amber-300" />
+                    Pausar
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
+                    Reanudar
+                  </>
+                )}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={session.period === 'FT' ? handleRequestSaveMatch : handleAdvanceStage}
+              className={`flex-1 min-h-[44px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] transition-transform ${
+                session.period === 'PRE'
+                  ? 'bg-emerald-500 hover:bg-emerald-400 text-[#07080B]'
+                  : session.period === '1T'
+                    ? 'bg-[#C58F24] hover:bg-[#d69d2c] text-[#07080B]'
+                    : session.period === 'HT'
+                      ? 'bg-sky-500 hover:bg-sky-400 text-[#07080B]'
+                      : session.period === '2T'
+                        ? 'bg-rose-500 hover:bg-rose-400 text-white'
+                        : 'bg-[#C58F24] hover:bg-[#d69d2c] text-[#07080B]'
+              }`}
+            >
+              {session.period === 'FT' && <Save className="w-3.5 h-3.5" />}
+              <span>{stageLabel}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNudgeClock(-60)}
+              className="min-h-[44px] min-w-[42px] rounded-xl bg-white/6 hover:bg-white/12 text-slate-300 font-mono text-[11px] font-bold"
+              title="Restar 1 minuto"
+            >
+              -1m
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNudgeClock(60)}
+              className="min-h-[44px] min-w-[42px] rounded-xl bg-white/6 hover:bg-white/12 text-slate-300 font-mono text-[11px] font-bold"
+              title="Sumar 1 minuto"
+            >
+              +1m
+            </button>
+          </div>
+        </section>
+
+        {/* ================= TAB 1: CANCHA (LIVE TAGGER) ================= */}
+        {activeTab === 'pitch' && (
+          <div className="space-y-3">
+            {/* Attack Direction Strip */}
+            <div className="rounded-xl bg-[#11151D] border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
+              <span
+                className={`font-bold ${activeDir === 'right' ? 'text-emerald-400' : 'text-rose-400'}`}
+              >
+                {activeDir === 'right' ? '← Defendemos' : '← Atacamos'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextDir = session.dir1T === 'right' ? 'left' : 'right';
+                  setSession((prev) => ({ ...prev, dir1T: nextDir }));
+                  onNotify(
+                    `1T: ${nextDir === 'right' ? 'Ataca Derecha' : 'Ataca Izquierda'} · 2T automático invertido`
+                  );
+                }}
+                className="px-2 py-1 rounded-lg bg-white/8 hover:bg-white/14 text-[#F3D27A] font-semibold flex items-center gap-1 whitespace-nowrap"
+              >
+                <ArrowLeftRight className="w-3 h-3" />
+                <span>
+                  {activeDir === 'right' ? 'Ataca Der' : 'Ataca Izq'} (
+                  {session.period === '2T' || session.period === 'FT' ? '2T Auto' : '1T'})
+                </span>
+              </button>
+              <span
+                className={`font-bold ${activeDir === 'right' ? 'text-rose-400' : 'text-emerald-400'}`}
+              >
+                {activeDir === 'right' ? 'Atacamos →' : 'Defendemos →'}
+              </span>
+            </div>
+
+            {/* Interactive Tactical Pitch + Edges */}
+            <section className="rounded-2xl bg-[#11151D] border border-white/10 p-2.5 space-y-2">
+              {/* Top Edge: Corners + Top Lateral Band */}
+              <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-1.5">
+                {renderCornerBtn('left', 'top')}
+                {renderLateralTrigger('top')}
+                {renderCornerBtn('right', 'top')}
+              </div>
+
+              {/* 12 Tactical Pitch Zones (4 cols x 3 rows) */}
+              <div className="relative rounded-xl overflow-hidden bg-gradient-to-b from-[#166534] via-[#15803D] to-[#166534] border-2 border-white/40 p-1.5">
+                {/* Subtle Pitch Lines SVG */}
+                <svg
+                  viewBox="0 0 400 240"
+                  className="absolute inset-0 w-full h-full pointer-events-none opacity-30"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <line x1="200" y1="0" x2="200" y2="240" stroke="white" strokeWidth="2" />
+                  <circle cx="200" cy="120" r="36" fill="none" stroke="white" strokeWidth="2" />
+                  <rect x="0" y="55" width="54" height="130" fill="none" stroke="white" strokeWidth="2" />
+                  <rect x="346" y="55" width="54" height="130" fill="none" stroke="white" strokeWidth="2" />
+                </svg>
+
+                <div className="relative grid grid-cols-4 gap-1">
+                  {displayZones.map((z) => {
+                    const zc = pitchStats.zoneCounts[z.id] || { rec: 0, per: 0, foul: 0 };
+                    const totalZ = zc.rec + zc.per + zc.foul;
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onClick={() => setSelectedZone(z)}
+                        className={`min-h-[62px] rounded-lg px-1 py-1.5 border text-center flex flex-col items-center justify-between active:scale-[0.96] transition-all ${
+                          totalZ > 0
+                            ? 'bg-black/45 border-[#F3D27A]/70 text-white'
+                            : 'bg-black/25 border-white/25 text-white/95 hover:bg-black/40'
+                        }`}
+                      >
+                        <span className="text-[10px] font-bold leading-tight line-clamp-2">
+                          {z.short}
+                        </span>
+                        <div className="flex items-center justify-center gap-1 font-mono tabular-nums text-[9px] font-bold mt-1">
+                          <span className={zc.rec ? 'text-emerald-300' : 'text-white/50'}>
+                            R{zc.rec}
+                          </span>
+                          <span className={zc.per ? 'text-rose-300' : 'text-white/50'}>
+                            P{zc.per}
+                          </span>
+                          <span className={zc.foul ? 'text-amber-300' : 'text-white/50'}>
+                            F{zc.foul}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Bottom Edge: Corners + Bottom Lateral Band */}
+              <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-1.5">
+                {renderCornerBtn('left', 'bottom')}
+                {renderLateralTrigger('bottom')}
+                {renderCornerBtn('right', 'bottom')}
+              </div>
+
+              {/* Goal Kicks */}
+              <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                {renderGoalKickBtn('left')}
+                {renderGoalKickBtn('right')}
+              </div>
+            </section>
+
+            {/* Quick Action Pad (Shots, Goals, Cards, Subs) */}
+            <section className="grid grid-cols-2 gap-2">
+              {/* Shot on Target */}
+              <div className="rounded-2xl bg-[#11151D] border border-white/10 p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-slate-200">Tiro al Arco</span>
+                  <span className="font-mono tabular-nums text-[#F3D27A]">
+                    {pitchStats.shotOnFavor}-{pitchStats.shotOnContra}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPadEvent('Disparo al Arco', 'A Favor')}
+                    className="min-h-[44px] rounded-xl bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 text-xs font-bold active:scale-[0.97]"
+                  >
+                    Favor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPadEvent('Disparo al Arco', 'En Contra')}
+                    className="min-h-[44px] rounded-xl bg-rose-500/18 border border-rose-400/40 text-rose-200 text-xs font-bold active:scale-[0.97]"
+                  >
+                    Contra
+                  </button>
+                </div>
+              </div>
+
+              {/* Shot Off Target */}
+              <div className="rounded-2xl bg-[#11151D] border border-white/10 p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-slate-200">Desviado</span>
+                  <span className="font-mono tabular-nums text-[#F3D27A]">
+                    {pitchStats.shotOffFavor}-{pitchStats.shotOffContra}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPadEvent('Disparo Desviado', 'A Favor')}
+                    className="min-h-[44px] rounded-xl bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 text-xs font-bold active:scale-[0.97]"
+                  >
+                    Favor
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickPadEvent('Disparo Desviado', 'En Contra')}
+                    className="min-h-[44px] rounded-xl bg-rose-500/18 border border-rose-400/40 text-rose-200 text-xs font-bold active:scale-[0.97]"
+                  >
+                    Contra
+                  </button>
+                </div>
+              </div>
+
+              {/* Goals */}
+              <div className="rounded-2xl bg-[#11151D] border border-white/10 p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-slate-200">Gol (+ Asist.)</span>
+                  <span className="font-mono tabular-nums text-[#F3D27A]">
+                    {session.goalsFor}-{session.goalsAgainst}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleRecordGoal('A Favor')}
+                    className="min-h-[44px] rounded-xl bg-emerald-500 text-[#07080B] text-xs font-extrabold active:scale-[0.97]"
+                  >
+                    + Gol
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRecordGoal('En Contra')}
+                    className="min-h-[44px] rounded-xl bg-rose-500 text-white text-xs font-extrabold active:scale-[0.97]"
+                  >
+                    Rival
+                  </button>
+                </div>
+              </div>
+
+              {/* Cards & Subs */}
+              <div className="rounded-2xl bg-[#11151D] border border-white/10 p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="text-slate-200">Tarj. / Cambio</span>
+                  <span className="font-mono tabular-nums text-slate-400">{pitchStats.subs} cb</span>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => openCardModal('Amarilla')}
+                    className="min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/45 text-amber-200 text-[11px] font-bold active:scale-[0.97]"
+                  >
+                    Ama.
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCardModal('Roja')}
+                    className="min-h-[44px] rounded-xl bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[11px] font-bold active:scale-[0.97]"
+                  >
+                    Roja
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openSubModal}
+                    className="min-h-[44px] rounded-xl bg-sky-500/20 border border-sky-400/45 text-sky-200 text-[11px] font-bold active:scale-[0.97]"
+                  >
+                    Camb.
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Latest Event + Undo Bar */}
+            <div className="rounded-xl bg-[#11151D] border border-white/10 px-3 py-2 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Último evento ({session.events.length})
+                </div>
+                <div className="text-xs font-semibold text-white truncate">
+                  {lastEvent
+                    ? `${lastEvent.minuteNum}' · ${lastEvent.detail}`
+                    : 'Toca cualquier zona de la cancha para registrar'}
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={!lastEvent}
+                onClick={handleUndoLast}
+                className="min-h-[40px] px-2.5 rounded-lg bg-white/8 hover:bg-white/14 disabled:opacity-40 text-slate-200 text-xs font-bold flex items-center gap-1 shrink-0"
+              >
+                <Undo2 className="w-3.5 h-3.5" />
+                Deshacer
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ================= TAB 2: MAPA DE CALOR EN VIVO ================= */}
+        {activeTab === 'heatmap' && (
+          <div className="space-y-3">
+            {/* Period Filter */}
+            <div className="grid grid-cols-3 gap-1.5 bg-[#11151D] p-1 rounded-xl border border-white/10">
+              {(['ALL', '1T', '2T'] as StatsPeriodFilter[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setHeatmapPeriod(p)}
+                  className={`min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
+                    heatmapPeriod === p
+                      ? 'bg-[#C58F24] text-[#07080B]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {p === 'ALL' ? 'Completo' : p === '1T' ? '1er Tiempo' : '2do Tiempo'}
+                </button>
+              ))}
+            </div>
+
+            {/* Event Type Filter */}
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {(
+                [
+                  { k: 'ALL', l: 'Impacto Total' },
+                  { k: 'Recuperación', l: 'Recuperaciones' },
+                  { k: 'Pérdida', l: 'Pérdidas' },
+                  { k: 'Falta', l: 'Faltas' },
+                  { k: 'Lateral', l: 'Laterales' },
+                  { k: 'SetPieces', l: 'Córners/Saques' },
+                  { k: 'Remates', l: 'Remates/Goles' },
+                ] as { k: HeatmapEventFilter; l: string }[]
+              ).map((f) => (
+                <button
+                  key={f.k}
+                  type="button"
+                  onClick={() => setHeatmapFilter(f.k)}
+                  className={`min-h-[38px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap border ${
+                    heatmapFilter === f.k
+                      ? 'bg-[#F3D27A] text-[#07080B] border-[#F3D27A]'
+                      : 'bg-[#11151D] text-slate-300 border-white/10'
+                  }`}
+                >
+                  {f.l}
+                </button>
+              ))}
+            </div>
+
+            {/* Key Insights */}
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-[#11151D] border border-white/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  Eventos Filtrados
+                </div>
+                <div className="font-mono tabular-nums text-lg font-bold text-white mt-0.5">
+                  {heatmapData.totalFiltered} acciones
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#11151D] border border-white/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  Mayor Impacto
+                </div>
+                <div className="text-xs font-bold text-[#F3D27A] mt-1 truncate">
+                  {heatmapData.topLabel}
+                  {heatmapData.topCount > 0
+                    ? ` (${heatmapData.topCount} · ${heatmapData.topPct}%)`
+                    : ''}
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#11151D] border border-white/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  Tercios (Def / MP / MR / Of)
+                </div>
+                <div className="font-mono tabular-nums text-xs font-bold text-slate-100 mt-1">
+                  {heatmapData.thirdPct.Defensivo}% · {heatmapData.thirdPct['Medio Propio']}% ·{' '}
+                  {heatmapData.thirdPct['Medio Rival']}% · {heatmapData.thirdPct.Ofensivo}%
+                </div>
+              </div>
+              <div className="rounded-xl bg-[#11151D] border border-white/10 p-3">
+                <div className="text-[10px] uppercase tracking-wider text-slate-400">
+                  Carriles (Izq / Cen / Der)
+                </div>
+                <div className="font-mono tabular-nums text-xs font-bold text-slate-100 mt-1">
+                  {heatmapData.lanePct.Izquierda}% · {heatmapData.lanePct.Centro}% ·{' '}
+                  {heatmapData.lanePct.Derecha}%
+                </div>
+              </div>
+            </div>
+
+            {/* Normalized Pitch Heatmap */}
+            <section className="rounded-2xl bg-[#11151D] border border-white/10 p-2.5 space-y-2">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-slate-300 px-1">
+                <span className="text-emerald-400">← Defendemos</span>
+                <span>Normalizado (1T+2T)</span>
+                <span className="text-rose-400">Atacamos →</span>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#14532D] border border-white/30 p-1.5">
+                {heatmapData.zones.map((z) => {
+                  const isHot = z.count > 0 && z.count === heatmapData.maxZone;
+                  return (
+                    <div
+                      key={z.id}
+                      style={{
+                        backgroundColor: getHeatCellBg(z.count, heatmapData.maxZone, heatmapFilter),
+                      }}
+                      className={`min-h-[68px] rounded-lg p-1.5 border flex flex-col items-center justify-between text-center ${
+                        isHot ? 'border-[#F3D27A] ring-1 ring-[#F3D27A]/60' : 'border-white/20'
+                      }`}
+                    >
+                      <span className="text-[9px] font-semibold text-white/90 leading-tight">
+                        {z.short}
+                      </span>
+                      <span className="font-mono tabular-nums text-base font-extrabold text-white">
+                        {z.count}
+                      </span>
+                      <span className="font-mono tabular-nums text-[9px] text-white/80">
+                        {z.pct}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 text-[11px] pt-1">
+                <div className="rounded-lg bg-white/5 px-2.5 py-2 flex items-center justify-between">
+                  <span className="text-slate-400">Córners Of. / Def.</span>
+                  <span className="font-mono tabular-nums font-bold text-white">
+                    {heatmapData.corners['Córner Ofensivo (Izq)'] +
+                      heatmapData.corners['Córner Ofensivo (Der)']}{' '}
+                    /{' '}
+                    {heatmapData.corners['Córner Defensivo (Izq)'] +
+                      heatmapData.corners['Córner Defensivo (Der)']}
+                  </span>
+                </div>
+                <div className="rounded-lg bg-white/5 px-2.5 py-2 flex items-center justify-between">
+                  <span className="text-slate-400">Saques Prop / Riv</span>
+                  <span className="font-mono tabular-nums font-bold text-white">
+                    {heatmapData.goalsBox['Arco Propio']} / {heatmapData.goalsBox['Arco Rival']}
+                  </span>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ================= TAB 3: ESTADÍSTICAS Y TITULARES ================= */}
+        {activeTab === 'stats' && (
+          <div className="space-y-3">
+            {/* Period Filter */}
+            <div className="grid grid-cols-3 gap-1.5 bg-[#11151D] p-1 rounded-xl border border-white/10">
+              {(['ALL', '1T', '2T'] as StatsPeriodFilter[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setStatsPeriod(p)}
+                  className={`min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
+                    statsPeriod === p
+                      ? 'bg-[#C58F24] text-[#07080B]'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {p === 'ALL' ? 'Todo' : p === '1T' ? '1er Tiempo' : '2do Tiempo'}
+                </button>
+              ))}
+            </div>
+
+            {/* Stat Grid */}
+            <section className="grid grid-cols-2 gap-2">
+              {[
+                { label: 'Recuperaciones', val: `${filteredStats.recTotal}`, accent: 'text-emerald-400' },
+                { label: 'Pérdidas', val: `${filteredStats.perTotal}`, accent: 'text-rose-400' },
+                {
+                  label: 'Tiros al Arco (F/C)',
+                  val: `${filteredStats.shotOnFavor} / ${filteredStats.shotOnContra}`,
+                  accent: 'text-white',
+                },
+                {
+                  label: 'Desviados (F/C)',
+                  val: `${filteredStats.shotOffFavor} / ${filteredStats.shotOffContra}`,
+                  accent: 'text-white',
+                },
+                {
+                  label: 'Córners (F/C)',
+                  val: `${filteredStats.cornerFavor} / ${filteredStats.cornerContra}`,
+                  accent: 'text-white',
+                },
+                {
+                  label: 'Laterales (F/C)',
+                  val: `${filteredStats.latFavor} / ${filteredStats.latContra}`,
+                  accent: 'text-white',
+                },
+                {
+                  label: 'Saque Puerta (F/C)',
+                  val: `${filteredStats.gkFavor} / ${filteredStats.gkContra}`,
+                  accent: 'text-white',
+                },
+                {
+                  label: 'Faltas (F/C)',
+                  val: `${filteredStats.foulFavor} / ${filteredStats.foulContra}`,
+                  accent: 'text-white',
+                },
+                {
+                  label: 'Amarillas (M/R)',
+                  val: `${filteredStats.yellowOurs} / ${filteredStats.yellowRival}`,
+                  accent: 'text-amber-300',
+                },
+                {
+                  label: 'Rojas (M/R)',
+                  val: `${filteredStats.redOurs} / ${filteredStats.redRival}`,
+                  accent: 'text-rose-400',
+                },
+              ].map((tile) => (
+                <div
+                  key={tile.label}
+                  className="rounded-xl bg-[#11151D] border border-white/10 px-3 py-2.5 flex items-center justify-between gap-2"
+                >
+                  <span className="text-[11px] text-slate-400 font-medium">{tile.label}</span>
+                  <span className={`font-mono tabular-nums text-base font-bold ${tile.accent}`}>
+                    {tile.val}
+                  </span>
+                </div>
+              ))}
+            </section>
+
+            {/* Active Starting Lineup */}
+            <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white flex items-center gap-1.5">
+                    <Users className="w-4 h-4 text-[#F3D27A]" />
+                    Alineación Titular
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    CP {formationCP} · SP {formationSP} · Editable para este partido
+                  </p>
+                </div>
+                <span className="font-mono text-xs font-bold text-[#F3D27A]">
+                  {lineupEntries.filter((e) => e.playerId).length}/11
+                </span>
+              </div>
+
+              {state.squad.length === 0 ? (
+                <div className="text-xs text-slate-400 py-3 text-center">
+                  No hay jugadores cargados en la plantilla aún.
+                </div>
+              ) : (
+                <div className="divide-y divide-white/[0.06]">
+                  {lineupEntries.map((entry) => {
+                    const posRef = entry.cpPos || entry.spPos || 'MC_C';
+                    const posShort = getPosObj(posRef).short;
+                    return (
+                      <div
+                        key={entry.entryIdx}
+                        className="py-2 flex items-center justify-between gap-2"
+                      >
+                        <span className="w-11 text-center font-mono text-[11px] font-bold text-[#F3D27A] bg-white/6 rounded-md py-1 shrink-0">
+                          {posShort}
+                        </span>
+                        <select
+                          value={entry.playerId ?? ''}
+                          onChange={(e) => handleAssignStarter(entry.entryIdx, e.target.value)}
+                          className="flex-1 min-h-[40px] px-2.5 rounded-lg bg-[#090B10] border border-white/12 text-xs text-white focus:outline-none focus:border-[#F3D27A]"
+                        >
+                          <option value="">-- Sin titular --</option>
+                          {state.squad
+                            .slice()
+                            .sort((a, b) => a.number - b.number)
+                            .map((p) => (
+                              <option key={p.id} value={p.id}>
+                                #{p.number} {p.name} ({getPosObj(p.posCode).short})
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* ================= TAB 4: EVENTOS Y GUARDAR PARTIDO ================= */}
+        {activeTab === 'events' && (
+          <div className="space-y-3">
+            {/* Save / Export / Reset Actions */}
+            <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2.5">
+              <button
+                type="button"
+                onClick={handleRequestSaveMatch}
+                className="w-full min-h-[48px] rounded-xl bg-[#C58F24] hover:bg-[#d69d2c] active:scale-[0.99] text-[#07080B] font-display text-sm font-bold flex items-center justify-center gap-2"
+              >
+                <Save className="w-4 h-4" />
+                <span>Guardar Partido en Historial</span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportLiveMatchCsv(session, state);
+                    onNotify('Reporte CSV descargado');
+                  }}
+                  className="min-h-[44px] rounded-xl bg-white/8 hover:bg-white/14 text-slate-100 text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#F3D27A]" />
+                  Exportar CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRequestReset}
+                  className="min-h-[44px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reiniciar
+                </button>
+              </div>
+            </section>
+
+            {/* Chronological Event Timeline */}
+            <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="font-display text-sm font-bold text-white">
+                  Línea de Tiempo ({session.events.length})
+                </h3>
+                {session.events.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleUndoLast}
+                    className="text-xs font-semibold text-[#F3D27A] flex items-center gap-1"
+                  >
+                    <Undo2 className="w-3.5 h-3.5" />
+                    Deshacer último
+                  </button>
+                )}
+              </div>
+
+              {session.events.length === 0 ? (
+                <div className="py-6 text-center text-xs text-slate-400">
+                  Aún no hay eventos registrados en este partido.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {session.events.map((ev) => {
+                    const dotColor =
+                      ev.polarity === 'favor'
+                        ? 'bg-emerald-400'
+                        : ev.polarity === 'contra'
+                          ? 'bg-rose-400'
+                          : ev.polarity === 'amber'
+                            ? 'bg-amber-400'
+                            : 'bg-[#F3D27A]';
+                    return (
+                      <div
+                        key={ev.id}
+                        className="rounded-xl bg-[#090B10] border border-white/8 px-3 py-2.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${dotColor}`} />
+                          <div className="min-w-0">
+                            <div className="font-mono tabular-nums text-[10px] text-slate-400">
+                              {ev.period} · {ev.timeDisplay} ({ev.minuteNum}')
+                            </div>
+                            <div className="text-xs font-semibold text-white leading-snug">
+                              {ev.detail}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteEvent(ev.id)}
+                          aria-label="Eliminar evento"
+                          className="min-w-[38px] min-h-[38px] rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* Recently Saved Matches Reference */}
+            {(state.playedMatches || []).length > 0 && (
+              <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2">
+                <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Partidos Guardados en Historial ({state.playedMatches!.length})
+                </h3>
+                <div className="divide-y divide-white/[0.06]">
+                  {state.playedMatches!.slice(0, 5).map((pm) => (
+                    <div
+                      key={pm.id}
+                      className="py-2 flex items-center justify-between text-xs gap-2"
+                    >
+                      <span className="text-white font-semibold truncate">vs {pm.rival}</span>
+                      <span className="text-slate-400 font-mono text-[11px] shrink-0">
+                        {formatShortDateEs(pm.date)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Fixed Bottom Navigation Bar (56px, Thumb Zone) */}
+      <nav className="h-14 bg-[#0B0D11]/95 backdrop-blur-md border-t border-white/10 grid grid-cols-4 items-center shrink-0 z-20">
+        {(
+          [
+            { key: 'pitch', label: 'Cancha', icon: Shield },
+            { key: 'heatmap', label: 'Mapa', icon: Flame },
+            { key: 'stats', label: 'Stats', icon: Activity },
+            { key: 'events', label: `Eventos (${session.events.length})`, icon: ListOrdered },
+          ] as { key: CoachTab; label: string; icon: React.ComponentType<{ className?: string }> }[]
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`h-full flex flex-col items-center justify-center gap-0.5 transition-colors ${
+                active ? 'text-[#F3D27A]' : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon className="w-5 h-5" />
+              <span className="text-[10px] font-semibold tracking-tight whitespace-nowrap">
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="pointer-events-none absolute top-14 left-3 right-3 z-50 flex justify-center">
+          <div className="px-3.5 py-2 rounded-xl bg-[#0B0D11]/95 border border-[#F3D27A]/40 text-white text-xs font-semibold shadow-xl flex items-center gap-2">
+            <Check className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+            <span className="truncate">{toastMessage}</span>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: SETUP & PRÓXIMOS PARTIDOS ================= */}
+      {setupSheetOpen && (
+        <div
+          className="absolute inset-0 z-40 bg-black/65 backdrop-blur-xs flex items-end"
+          onClick={() => setSetupSheetOpen(false)}
+        >
+          <div
+            className="w-full max-h-[85%] overflow-y-auto rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-white flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#F3D27A]" />
+                Configurar Partido a Analizar
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSetupSheetOpen(false)}
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-white/8 text-slate-300 flex items-center justify-center"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Upcoming Scheduled Matches Picker */}
+            <div className="space-y-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-[#F3D27A]">
+                Próximos Partidos Agendados ({upcomingMatches.length})
+              </div>
+              {upcomingMatches.length === 0 ? (
+                <div className="rounded-xl bg-[#090B10] border border-white/10 p-3 text-xs text-slate-400">
+                  No hay próximos partidos pendientes en agenda. Puedes escribir los datos del rival manualmente abajo.
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {upcomingMatches.map((m) => {
+                    const selected = session.scheduledId === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => handleLoadScheduledMatch(m)}
+                        className={`w-full min-h-[54px] rounded-xl px-3 py-2.5 border text-left flex items-center justify-between gap-2 transition-colors ${
+                          selected
+                            ? 'bg-[#C58F24]/18 border-[#F3D27A] text-white'
+                            : 'bg-[#090B10] border-white/10 text-slate-200 hover:border-white/25'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold truncate">vs {m.rival}</div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {formatShortDateEs(m.date)} · {m.time || '18:00'} · {m.competition} ({m.venue})
+                          </div>
+                        </div>
+                        {selected ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#F3D27A] shrink-0" />
+                        ) : (
+                          <ArrowRight className="w-4 h-4 text-slate-500 shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Manual Match Details */}
+            <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-white/10">
+              <div className="col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">Rival</label>
+                <input
+                  type="text"
+                  value={session.rival}
+                  placeholder="Ej. Real Sporting"
+                  onChange={(e) =>
+                    setSession((prev) => ({
+                      ...prev,
+                      rival: e.target.value,
+                    }))
+                  }
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-sm text-white focus:outline-none focus:border-[#F3D27A]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Competición
+                </label>
+                <input
+                  type="text"
+                  value={session.competition}
+                  onChange={(e) =>
+                    setSession((prev) => ({ ...prev, competition: e.target.value }))
+                  }
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white focus:outline-none focus:border-[#F3D27A]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">Fecha</label>
+                <input
+                  type="date"
+                  value={session.date}
+                  onChange={(e) => setSession((prev) => ({ ...prev, date: e.target.value }))}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white focus:outline-none focus:border-[#F3D27A]"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Condición
+                </label>
+                <select
+                  value={session.venue}
+                  onChange={(e) =>
+                    setSession((prev) => ({
+                      ...prev,
+                      venue: e.target.value === 'Visita' ? 'Visita' : 'Local',
+                    }))
+                  }
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white focus:outline-none focus:border-[#F3D27A]"
+                >
+                  <option value="Local">Local</option>
+                  <option value="Visita">Visita</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Min / Tiempo
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={session.halfMinutes}
+                  onChange={(e) =>
+                    setSession((prev) => ({
+                      ...prev,
+                      halfMinutes: Math.max(5, Math.min(60, Number(e.target.value) || 45)),
+                    }))
+                  }
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 font-mono text-sm text-white focus:outline-none focus:border-[#F3D27A]"
+                />
+              </div>
+            </div>
+
+            {/* Attack Direction 1T */}
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-semibold text-slate-300">
+                Dirección de Ataque 1er Tiempo (2T se invierte automático)
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSession((prev) => ({ ...prev, dir1T: 'left' }))}
+                  className={`min-h-[44px] rounded-xl text-xs font-bold border ${
+                    session.dir1T === 'left'
+                      ? 'bg-[#C58F24] text-[#07080B] border-[#F3D27A]'
+                      : 'bg-[#090B10] text-slate-300 border-white/12'
+                  }`}
+                >
+                  ← Ataca Izquierda
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSession((prev) => ({ ...prev, dir1T: 'right' }))}
+                  className={`min-h-[44px] rounded-xl text-xs font-bold border ${
+                    session.dir1T === 'right'
+                      ? 'bg-[#C58F24] text-[#07080B] border-[#F3D27A]'
+                      : 'bg-[#090B10] text-slate-300 border-white/12'
+                  }`}
+                >
+                  Ataca Derecha →
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSetupSheetOpen(false)}
+              className="w-full min-h-[48px] rounded-xl bg-[#C58F24] text-[#07080B] font-display text-sm font-bold"
+            >
+              Listo · Volver a la Cancha
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: ZONE ACTION TAGGER ================= */}
+      {selectedZone && (
+        <div
+          className="absolute inset-0 z-40 bg-black/65 backdrop-blur-xs flex items-end"
+          onClick={() => setSelectedZone(null)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-mono text-[#F3D27A]">
+                  {selectedZone.third} · Carril {selectedZone.lane} · Min {curMin}'
+                </div>
+                <h3 className="font-display text-base font-bold text-white">
+                  {selectedZone.label}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedZone(null)}
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-white/8 text-slate-300 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleZoneAction(selectedZone, 'Recuperación')}
+                className="min-h-[54px] rounded-2xl bg-emerald-500 text-[#07080B] font-display text-sm font-extrabold active:scale-[0.98]"
+              >
+                Recuperación
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoneAction(selectedZone, 'Pérdida')}
+                className="min-h-[54px] rounded-2xl bg-rose-500 text-white font-display text-sm font-extrabold active:scale-[0.98]"
+              >
+                Pérdida
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoneAction(selectedZone, 'Falta Favor')}
+                className="min-h-[50px] rounded-2xl bg-emerald-500/18 border border-emerald-400/45 text-emerald-200 text-xs font-bold active:scale-[0.98]"
+              >
+                Falta A Favor (F+)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleZoneAction(selectedZone, 'Falta Contra')}
+                className="min-h-[50px] rounded-2xl bg-amber-500/18 border border-amber-400/45 text-amber-200 text-xs font-bold active:scale-[0.98]"
+              >
+                Falta En Contra (F-)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: LATERALES POR ZONA ================= */}
+      {lateralSheetWing && (
+        <div
+          className="absolute inset-0 z-40 bg-black/65 backdrop-blur-xs flex items-end"
+          onClick={() => setLateralSheetWing(null)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-mono text-[#F3D27A]">Min {curMin}'</div>
+                <h3 className="font-display text-base font-bold text-white">
+                  Lateral — Banda {lateralModalWingShort === 'Izq' ? 'Izquierda' : 'Derecha'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLateralSheetWing(null)}
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-white/8 text-slate-300 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              {lateralModalCols.map((col) => (
+                <div
+                  key={col.key}
+                  className="rounded-xl bg-[#090B10] border border-white/10 p-2 flex items-center justify-between gap-2"
+                >
+                  <span className="text-xs font-bold text-white pl-1.5">
+                    {col.label} ({lateralModalWingShort})
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleRecordEdgeEvent(
+                          'Lateral',
+                          `${col.label} ${lateralModalWingShort}`,
+                          'A Favor'
+                        );
+                        setLateralSheetWing(null);
+                      }}
+                      className="min-h-[42px] px-3.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-xs font-bold"
+                    >
+                      Favor
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleRecordEdgeEvent(
+                          'Lateral',
+                          `${col.label} ${lateralModalWingShort}`,
+                          'En Contra'
+                        );
+                        setLateralSheetWing(null);
+                      }}
+                      className="min-h-[42px] px-3.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold"
+                    >
+                      Contra
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: QUICK DORSAL PICKER ================= */}
+      {quickPlayerPrompt && (
+        <div
+          className="absolute inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end"
+          onClick={() => setQuickPlayerPrompt(null)}
+        >
+          <div
+            className="w-full max-h-[82%] overflow-y-auto rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div>
+              <div className="text-[11px] font-mono text-[#F3D27A]">
+                {quickPlayerPrompt.subtitle}
+              </div>
+              <h3 className="font-display text-base font-bold text-white">
+                {quickPlayerPrompt.title}
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {onPitchPlayers
+                .filter((p) => p.id !== quickPlayerPrompt.excludePlayerId)
+                .map((p) => {
+                  const surname = p.name.trim().split(' ').slice(-1)[0];
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => handleAssignQuickPlayer(p)}
+                      className="min-h-[56px] rounded-xl bg-[#090B10] hover:bg-[#C58F24]/20 border border-white/12 hover:border-[#F3D27A] p-2 flex flex-col items-center justify-center active:scale-[0.97]"
+                    >
+                      <span className="font-mono text-sm font-extrabold text-[#F3D27A]">
+                        #{p.number}
+                      </span>
+                      <span className="text-[11px] font-semibold text-white truncate max-w-full">
+                        {surname}
+                      </span>
+                    </button>
+                  );
+                })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setQuickPlayerPrompt(null)}
+              className="w-full min-h-[44px] rounded-xl bg-white/8 hover:bg-white/14 text-slate-200 text-xs font-bold"
+            >
+              {quickPlayerPrompt.mode === 'goal_assist'
+                ? 'Sin Asistencia · Confirmar Gol'
+                : 'Omitir / Sin dorsal'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: TARJETAS ================= */}
+      {cardModalType && (
+        <div
+          className="absolute inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end"
+          onClick={() => setCardModalType(null)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <h3 className="font-display text-base font-bold text-white">
+              Registrar Tarjeta {cardModalType}
+            </h3>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Equipo Amonestado
+                </label>
+                <select
+                  value={cardTeam}
+                  onChange={(e) =>
+                    setCardTeam(e.target.value === 'A Favor' ? 'A Favor' : 'En Contra')
+                  }
+                  className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white"
+                >
+                  <option value="En Contra">Mi Club FC</option>
+                  <option value="A Favor">Rival</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Minuto
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={130}
+                  value={cardMinute}
+                  onChange={(e) => setCardMinute(Math.max(1, Number(e.target.value) || 1))}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 font-mono text-sm text-white"
+                />
+              </div>
+            </div>
+
+            {cardTeam === 'En Contra' && (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300 mb-1">
+                  Jugador (Opcional)
+                </label>
+                <select
+                  value={cardPlayerId}
+                  onChange={(e) => setCardPlayerId(e.target.value)}
+                  className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white"
+                >
+                  <option value="">-- Ninguno / Opcional --</option>
+                  {state.squad.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      #{p.number} {p.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setCardModalType(null)}
+                className="min-h-[46px] rounded-xl bg-white/8 text-slate-200 text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmCard}
+                className="min-h-[46px] rounded-xl bg-[#C58F24] text-[#07080B] text-xs font-extrabold"
+              >
+                Confirmar Tarjeta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: CAMBIO ================= */}
+      {subModalOpen && (
+        <div
+          className="absolute inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end"
+          onClick={() => setSubModalOpen(false)}
+        >
+          <div
+            className="w-full rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <h3 className="font-display text-base font-bold text-white">
+              Registrar Cambio Táctico
+            </h3>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-300 mb-1">Minuto</label>
+              <input
+                type="number"
+                min={1}
+                max={130}
+                value={subMinute}
+                onChange={(e) => setSubMinute(Math.max(1, Number(e.target.value) || 1))}
+                className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 font-mono text-sm text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-rose-300 mb-1">Sale</label>
+              <select
+                value={subOutId}
+                onChange={(e) => setSubOutId(e.target.value)}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white"
+              >
+                {(onPitchPlayers.length ? onPitchPlayers : state.squad).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    #{p.number} {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-emerald-300 mb-1">Entra</label>
+              <select
+                value={subInId}
+                onChange={(e) => setSubInId(e.target.value)}
+                className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white"
+              >
+                {(benchPlayers.length ? benchPlayers : state.squad).map((p) => (
+                  <option key={p.id} value={p.id}>
+                    #{p.number} {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setSubModalOpen(false)}
+                className="min-h-[46px] rounded-xl bg-white/8 text-slate-200 text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSub}
+                className="min-h-[46px] rounded-xl bg-sky-500 text-[#07080B] text-xs font-extrabold"
+              >
+                Confirmar Cambio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= CONFIRMATION DIALOG ================= */}
+      {confirmDialog && (
+        <div
+          className="absolute inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setConfirmDialog(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[#11151D] border border-white/15 p-4 space-y-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-base font-bold text-white">{confirmDialog.title}</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">{confirmDialog.description}</p>
+            <div className="grid grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmDialog(null)}
+                className="min-h-[44px] rounded-xl bg-white/8 text-slate-200 text-xs font-bold"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={confirmDialog.onConfirm}
+                className={`min-h-[44px] rounded-xl text-xs font-extrabold ${
+                  confirmDialog.tone === 'danger'
+                    ? 'bg-rose-500 text-white'
+                    : confirmDialog.tone === 'emerald'
+                      ? 'bg-emerald-500 text-[#07080B]'
+                      : 'bg-[#C58F24] text-[#07080B]'
+                }`}
+              >
+                {confirmDialog.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

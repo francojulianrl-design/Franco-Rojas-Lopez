@@ -49,15 +49,15 @@
         <div class="login-feature-list">
           <div class="login-feat-item">
             <span class="login-feat-dot"></span>
-            <div><strong>Pizarra Táctica CP / SP</strong><span>Análisis en vivo por zonas y mapa de calor normalizado.</span></div>
+            <div><strong>Integral</strong><span>Une táctica, preparación física, kinesiología y bienestar en un solo sistema para acompañar al jugador en todas sus dimensiones.</span></div>
           </div>
           <div class="login-feat-item">
             <span class="login-feat-dot"></span>
-            <div><strong>Área Médica y Kinesiología</strong><span>Hooper, TQR, s-RPE, RESTQ-36 y calendario de pruebas.</span></div>
+            <div><strong>Inteligente</strong><span>Convierte datos de carga, cuestionarios médicos y mapas tácticos en alertas tempranas y decisiones precisas para el cuerpo técnico.</span></div>
           </div>
           <div class="login-feat-item">
             <span class="login-feat-dot"></span>
-            <div><strong>Portal Jugador & Staff</strong><span>Acceso privado con permisos personalizados por rol.</span></div>
+            <div><strong>Intensidad</strong><span>Cuantifica el esfuerzo real diario (s-RPE, recuperación y ritmo competitivo) para dosificar cada entrenamiento al máximo rendimiento.</span></div>
           </div>
         </div>
 
@@ -201,20 +201,18 @@
     <!-- ================= MÓDULO: MENSAJES ================= -->
     <section id="viewMensajes" class="view-section active-flex">
       <header class="top-bar">
-        <div class="top-bar-title">Centro de Comunicaciones y Scouting</div>
+        <div class="top-bar-title">Centro de Comunicaciones</div>
         <div class="top-bar-actions">
-          <button class="btn btn-gold edit-only" id="btnSimAlert">Simular Alerta de Rival</button>
-          <button class="btn edit-only" id="btnSimIncoming">Simular Mensaje</button>
           <button class="btn btn-primary edit-only" id="btnCompose">+ Nuevo Mensaje</button>
         </div>
       </header>
 
-      <div class="opponent-banner" id="opponentBanner">
+      <div class="opponent-banner" id="opponentBanner" style="display:none;">
         <div class="opponent-banner-left">
           <span class="banner-indicator"></span>
-          <span><strong>Rival Agendado:</strong> Real Sporting (Local) — Domingo 18:30 • Informe previo disponible</span>
+          <span id="opponentBannerText"></span>
         </div>
-        <button class="btn btn-gold btn-sm" id="btnOpenLatestAlert">Ver Alerta</button>
+        <button class="btn btn-gold btn-sm" id="btnOpenLatestAlert">Ver Partido</button>
       </div>
 
       <div class="inbox-layout">
@@ -222,7 +220,7 @@
           <div class="msg-filters">
             <button class="filter-pill active" data-filter="all">Todos</button>
             <button class="filter-pill" data-filter="unread">No leídos</button>
-            <button class="filter-pill" data-filter="alert">Alertas Rival</button>
+            <button class="filter-pill" data-filter="match">Próximo Partido</button>
             <button class="filter-pill" data-filter="sent">Enviados</button>
           </div>
           <div class="msg-list" id="msgList"></div>
@@ -297,8 +295,8 @@
         <div class="card-subtabs">
           <div class="subtabs-list">
             <button class="subtab-btn active" data-cardtab="overview">Vista General</button>
-            <button class="subtab-btn" data-cardtab="training">Entrenamientos</button>
-            <button class="subtab-btn" data-cardtab="tests">Área Médica y Tests</button>
+            <button class="subtab-btn" data-cardtab="training">Pruebas Físicas y Entrenos</button>
+            <button class="subtab-btn" data-cardtab="tests">Resultados Médicos y Tests</button>
             <button class="subtab-btn" data-cardtab="nextmatch">Próximo Partido</button>
             <button class="subtab-btn" data-cardtab="messages">Mensajes</button>
             <button class="subtab-btn" data-cardtab="performance">Rendimiento y Videoanálisis</button>
@@ -431,7 +429,7 @@
       <header class="top-bar">
         <div class="top-bar-title">Calendario General de Temporada</div>
         <div class="top-bar-actions">
-          <button class="btn" onclick="navigateTo('Área Médica'); switchAreaMedicaTab('calendar');">Ir a Calendario Médico y Pruebas</button>
+          <button class="btn" onclick="navigateTo('Área Médica'); switchAreaMedicaTab('kinesio');">Ir a Área Médica</button>
           <button class="btn btn-gold edit-only" id="btnOpenNewGroupTrainingFromCal">+ Sesión Grupal</button>
           <button class="btn btn-primary edit-only" id="btnOpenScheduleMatch">+ Agendar Partido</button>
         </div>
@@ -448,9 +446,10 @@
     <!-- ================= MÓDULO: ENTRENAMIENTO ================= -->
     <section id="viewEntrenamiento" class="view-section">
       <header class="top-bar">
-        <div class="top-bar-title">Planificación de Entrenamientos y Cargas</div>
+        <div class="top-bar-title">Planificación de Entrenamientos, Cargas y Pruebas Físicas</div>
         <div class="top-bar-actions">
           <button class="btn" onclick="navigateTo('Calendario')">Ver en Calendario</button>
+          <button class="btn btn-gold edit-only" id="btnOpenPhysTestFromTrain">+ Prueba Física</button>
           <button class="btn btn-primary edit-only" id="btnOpenNewGroupTraining">+ Nueva Sesión Grupal</button>
         </div>
       </header>
@@ -458,28 +457,27 @@
         <div class="subtabs-list">
           <button class="subtab-btn active" data-traintab="group">Calendario Grupal (Equipo)</button>
           <button class="subtab-btn" data-traintab="players">Jugadores (Individual y Cargas)</button>
+          <button class="subtab-btn" data-traintab="tests">Pruebas Físicas</button>
         </div>
       </div>
       <div class="card-scroll" id="entrenamientoBody"></div>
     </section>
 
-    <!-- ================= MÓDULO: ÁREA MÉDICA, TESTS Y PRUEBAS ================= -->
+    <!-- ================= MÓDULO: ÁREA MÉDICA (KINESIOLOGÍA · NUTRICIÓN · PSICOLOGÍA) ================= -->
     <section id="viewAreaMedica" class="view-section">
       <header class="top-bar">
-        <div class="top-bar-title">Área Médica, Tests, Pruebas y Kinesiología</div>
+        <div class="top-bar-title">Área Médica — Kinesiología, Nutrición y Psicología</div>
         <div class="top-bar-actions">
-          <button class="btn edit-only" id="btnOpenSchedulePhysTestFromTop">+ Agendar Prueba Entreno</button>
-          <button class="btn edit-only" id="btnOpenScheduleMedTestFromTop">+ Agendar Test Médico</button>
-          <button class="btn btn-gold edit-only" id="btnOpenKinesioFromTop">+ Sesión Kinesiología</button>
+          <button class="btn btn-gold edit-only" id="btnOpenKinesioFromTop">+ Recup. / Kinesio</button>
+          <button class="btn edit-only" id="btnOpenScheduleMedTestFromTop">+ Cuestionario</button>
           <button class="btn btn-primary edit-only" id="btnOpenMedStatusFromTop">+ Estado / Lesión</button>
         </div>
       </header>
       <div class="card-subtabs">
         <div class="subtabs-list">
-          <button class="subtab-btn active" data-medtab="calendar">Calendario Médico y Pruebas</button>
-          <button class="subtab-btn" data-medtab="clinical">Resumen Clínico y Lesionados</button>
-          <button class="subtab-btn" data-medtab="instruments">Tests y Pruebas de Entrenamiento</button>
-          <button class="subtab-btn" data-medtab="kinesio">Kinesiología y Recuperación</button>
+          <button class="subtab-btn active" data-medtab="kinesio">Área de Kinesiología</button>
+          <button class="subtab-btn" data-medtab="nutrition">Nutrición Deportiva</button>
+          <button class="subtab-btn" data-medtab="psychology">Psicología Deportiva</button>
         </div>
       </div>
       <div class="card-scroll" id="areaMedicaBody"></div>
@@ -629,13 +627,13 @@
   <div class="modal-backdrop" id="scheduleMedTestModal">
     <div class="modal">
       <div class="modal-header">
-        <span>Agendar Test Médico (Calendario Área Médica)</span>
+        <span>Agendar Cuestionario / Test Médico</span>
         <button class="modal-close" onclick="closeModal('scheduleMedTestModal')">&times;</button>
       </div>
       <div class="modal-body">
         <div class="form-grid-2">
           <div>
-            <label class="field-label">Instrumento / Test Médico</label>
+            <label class="field-label">Instrumento / Cuestionario</label>
             <select id="smtInstrument" class="input-control">
               <option value="hooper">Índice de Hooper (1–7, suma 4–28)</option>
               <option value="tqr">TQR — Total Quality Recovery (6–20)</option>
@@ -659,9 +657,9 @@
           <div><label class="field-label">Fecha de Inicio</label><input type="date" id="smtStartDate" class="input-control" /></div>
           <div><label class="field-label">Momento Sugerido</label><input type="text" id="smtTime" class="input-control" placeholder="Ej. ~30 min pre-entreno" /></div>
         </div>
-        <div class="hint-text">Aparecerá en el Calendario del Área Médica y en la pestaña "Área Médica y Tests" del jugador.</div>
+        <div class="hint-text">Aparecerá en "Tests e Individuales" y en la app del jugador seleccionado (o todo el equipo). Si eliges un jugador específico, sobrescribe su frecuencia automática sin afectar al resto del plantel.</div>
       </div>
-      <div class="modal-footer"><button class="btn" onclick="closeModal('scheduleMedTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveScheduleMedTest">Agendar Test Médico</button></div>
+      <div class="modal-footer"><button class="btn" onclick="closeModal('scheduleMedTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveScheduleMedTest">Agendar Cuestionario</button></div>
     </div>
   </div>
 
@@ -669,21 +667,35 @@
   <div class="modal-backdrop" id="schedulePhysicalTestModal">
     <div class="modal">
       <div class="modal-header">
-        <span>Agendar Prueba de Entrenamiento / Física</span>
+        <span id="sptModalTitle">Agendar Prueba de Entrenamiento / Física</span>
         <button class="modal-close" onclick="closeModal('schedulePhysicalTestModal')">&times;</button>
       </div>
       <div class="modal-body">
+        <div id="sptStaffOnlyNotice" style="display:none; padding:8px 11px; border-radius:7px; background:#0f172a; color:#f8fafc; font-size:11.5px; margin-bottom:10px; border-left:3px solid #f3d27a;">
+          <strong style="color:#f3d27a;">Solo Cuerpo Técnico:</strong> Esta evaluación clínica quedará oculta para el jugador en la app móvil y en el portal.
+        </div>
         <div class="form-grid-2">
           <div>
-            <label class="field-label">Prueba de Entrenamiento / Física</label>
+            <label class="field-label" id="sptTestSelectLabel">Prueba de Entrenamiento / Física</label>
             <select id="sptTestSelect" class="input-control">
-              <option value="Batería Física Completa">Batería Física Completa (30m, Yo-Yo, CMJ, T-Test, % Grasa)</option>
-              <option value="Velocidad 30m">Velocidad 30m (seg)</option>
-              <option value="Test Yo-Yo">Test Yo-Yo (Nivel / Resistencia)</option>
-              <option value="Salto CMJ">Salto CMJ (Potencia tren inferior)</option>
-              <option value="Agilidad T-Test">Agilidad T-Test (seg)</option>
-              <option value="Control % Grasa / Antropometría">Control % Grasa / Antropometría</option>
-              <option value="Personalizada">Otra / Prueba Personalizada</option>
+              <optgroup label="Pruebas Físicas">
+                <option value="Plataformas de Fuerza (CMJ / DJ)">Plataformas de Fuerza — CMJ / Drop Jump (ForceDecks / Hawkin)</option>
+                <option value="Perfil Fuerza-Velocidad Horizontal (Sprints 10/20/30m)">Perfil Fuerza-Velocidad Horizontal (Sprints 10 / 20 / 30 m)</option>
+                <option value="NordBord (Isquiotibiales)">NordBord — Fuerza Excéntrica Isquiotibiales</option>
+                <option value="ForceFrame (Aductores/Abductores 45°/60°)">ForceFrame — Cadera Aductores/Abductores (45° / 60°)</option>
+                <option value="Velocidad 30m">Velocidad 30m (seg)</option>
+                <option value="Test Yo-Yo">Resistencia — Test Yo-Yo (Nivel)</option>
+                <option value="Salto Vertical (CMJ)">Salto Vertical (CMJ) (cm)</option>
+                <option value="Agilidad T-Test">Agilidad T-Test (seg)</option>
+                <option value="% Grasa Corporal">% Grasa Corporal</option>
+                <option value="Personalizada">Otra Prueba Física Personalizada</option>
+              </optgroup>
+              <optgroup label="Movilidad Clínica y Screening (Solo Cuerpo Técnico)">
+                <option value="Tobillo Dorsiflexión (WBLT)">Tobillo Dorsiflexión — WBLT Estocada contra Pared (Solo CT)</option>
+                <option value="Cadera Clínica (RI/RE · Thomas · BKFO)">Cadera — Rotaciones RI/RE, Thomas Modificado y BKFO (Solo CT)</option>
+                <option value="Isquiotibiales Extensibilidad (AKE 90-90 / SLR)">Complejo Isquiotibial — AKE (90-90) y SLR (Solo CT)</option>
+                <option value="Movilidad Torácica (Lumbar Locked Rotation)">Movilidad Torácica — Lumbar Locked Rotation T1–T2 (Solo CT)</option>
+              </optgroup>
             </select>
           </div>
           <div>
@@ -706,7 +718,7 @@
           <div><label class="field-label">Horario / Lugar</label><input type="text" id="sptTime" class="input-control" value="09:30 • Cancha 1" /></div>
         </div>
         <div class="form-grid-2">
-          <div><label class="field-label">Responsable / Evaluador</label><input type="text" id="sptEvaluator" class="input-control" value="Sofía Vargas (Prep. Física)" /></div>
+          <div><label class="field-label">Responsable / Evaluador</label><input type="text" id="sptEvaluator" class="input-control" value="Cuerpo Técnico" /></div>
           <div><label class="field-label">Indicaciones Previas</label><input type="text" id="sptNotes" class="input-control" placeholder="Ej. Llegar 15 min antes, hidratados" /></div>
         </div>
       </div>
@@ -733,17 +745,8 @@
           <div><label class="field-label">Dolor EVA (Pre / Post 0-10)</label><div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;"><input type="number" id="ksPainPre" class="input-control tabular" min="0" max="10" value="3" /><input type="number" id="ksPainPost" class="input-control tabular" min="0" max="10" value="1" /></div></div>
         </div>
         <div class="form-grid-2">
-          <div><label class="field-label">Kinesiólogo Responsable</label><input type="text" id="ksKinesiologist" class="input-control" value="Lic. Marcos Videla (Kinesiología)" /></div>
+          <div><label class="field-label">Kinesiólogo Responsable</label><input type="text" id="ksKinesiologist" class="input-control" value="Franco R. López (Kinesiólogo)" /></div>
           <div><label class="field-label">Observaciones Clínicas de la Sesión</label><input type="text" id="ksNotes" class="input-control" placeholder="Respuesta al trabajo, rango articular..." /></div>
-        </div>
-        <div class="section-divider">
-          <span class="field-label text-navy">Material Adjunto de Kinesiología (Video / MP4, PDF o Enlace)</span>
-          <div class="form-grid-3">
-            <div><label class="field-label">Tipo de recurso</label><select id="ksMediaType" class="input-control"><option value="none">Sin adjunto</option><option value="video">Video / MP4</option><option value="pdf">Documento PDF</option><option value="link">Enlace externo (URL)</option></select></div>
-            <div id="ksMediaFileWrap" style="display:none;"><label class="field-label">Archivo local (.mp4 / .pdf)</label><input type="file" id="ksMediaFile" class="input-control" accept="video/mp4,video/*,application/pdf" /><span id="ksMediaFileStatus" class="hint-text"></span></div>
-            <div id="ksMediaUrlWrap" style="display:none;"><label class="field-label">O URL / Enlace directo</label><input type="text" id="ksMediaUrl" class="input-control" placeholder="https://..." /></div>
-            <div id="ksMediaLabelWrap" style="display:none;"><label class="field-label">Título del recurso</label><input type="text" id="ksMediaLabel" class="input-control" placeholder="Ej. Pauta ejercicios movilidad" /></div>
-          </div>
         </div>
         <div class="section-divider">
           <div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades / Tratamientos de la Sesión</span><span class="hint-text" id="ksActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddKinesioActivity">+ Agregar actividad</button></div>
@@ -767,7 +770,7 @@
   <div class="modal-backdrop" id="scheduleMatchModal"><div class="modal"><div class="modal-header"><span>Agendar Nuevo Partido</span><button class="modal-close" onclick="closeModal('scheduleMatchModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha</label><input type="date" id="smDate" class="input-control" /></div><div><label class="field-label">Hora</label><input type="time" id="smTime" class="input-control tabular" value="18:30" /></div></div><div class="form-grid-2"><div><label class="field-label">Competición (Liga, Copa o Amistoso)</label><input type="text" id="smComp" list="compPresets" class="input-control" value="Liga Nacional" /></div><div><label class="field-label">Condición</label><select id="smVenue" class="input-control"><option value="Local">Local</option><option value="Visita">Visita</option></select></div></div><div><label class="field-label">Rival</label><input type="text" id="smRival" list="rivalPresets" class="input-control" placeholder="Ej. Real Sporting" /></div><div><label class="field-label">Reglas de convocatoria / Notas del encuentro</label><textarea id="smNotes" class="input-control" rows="2" placeholder="Ej. Máximo 5 cambios en 3 ventanas, estadio municipal..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('scheduleMatchModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveScheduledMatch">Guardar Partido</button></div></div></div>
 
   <!-- MODAL UNIFICADO DE SESIÓN DE ENTRENAMIENTO -->
-  <div class="modal-backdrop" id="trainingSessionModal"><div class="modal modal-xl"><div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="tsModalTitle">Programar Sesión de Entrenamiento</span><span class="match-type-badge type-analyzed" id="trScopeBadge">Grupal</span></div><button class="modal-close" onclick="closeModal('trainingSessionModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div><label class="field-label">Fecha</label><input type="date" id="trDate" class="input-control" /></div><div><label class="field-label">Turno / Horario</label><select id="trTurn" class="input-control"><option value="Mañana (09:30)">Mañana (09:30)</option><option value="Mediodía (12:00)">Mediodía (12:00)</option><option value="Tarde (16:30)">Tarde (16:30)</option></select></div><div><label class="field-label">Carga de Trabajo</label><select id="trLoad" class="input-control"><option value="Baja">Baja (Recuperación)</option><option value="Media" selected>Media (Controlada)</option><option value="Alta">Alta (Exigente)</option></select></div><div id="trWeekStyleWrap"><label class="field-label">Estilo de la Semana</label><select id="trWeekStyle" class="input-control"><option value="Ataque">Ataque</option><option value="Posesión">Posesión</option><option value="Físico">Físico</option><option value="Equilibrado">Equilibrado</option><option value="Defensa">Defensa</option></select></div></div><div><label class="field-label">Título o Enfoque de la Sesión</label><input type="text" id="trTitle" class="input-control" placeholder="Ej. Salida de balón bajo presión y transiciones" /></div><div class="section-divider"><span class="field-label text-navy">Material Adjunto de la Sesión (Video / MP4, PDF o Enlace)</span><div class="form-grid-3"><div><label class="field-label">Tipo de recurso</label><select id="trMediaType" class="input-control"><option value="none">Sin adjunto</option><option value="video">Video / MP4</option><option value="pdf">Documento PDF</option><option value="link">Enlace externo (URL)</option></select></div><div id="trMediaFileWrap" style="display:none;"><label class="field-label">Archivo local (.mp4 / .pdf)</label><input type="file" id="trMediaFile" class="input-control" accept="video/mp4,video/*,application/pdf" /><span id="trMediaFileStatus" class="hint-text"></span></div><div id="trMediaUrlWrap" style="display:none;"><label class="field-label">O URL / Enlace directo</label><input type="text" id="trMediaUrl" class="input-control" placeholder="https://..." /></div><div id="trMediaLabelWrap" style="display:none;"><label class="field-label">Título del recurso</label><input type="text" id="trMediaLabel" class="input-control" placeholder="Ej. Video análisis rival" /></div></div></div><div class="section-divider"><div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades de la Sesión (Físico, Técnico, Táctico, Recuperación)</span><span class="hint-text" id="trActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddTrainingActivity">+ Agregar actividad</button></div><div id="trActivitiesContainer" class="stack-sm"></div></div><div><label class="field-label">Indicaciones generales del cuerpo técnico</label><textarea id="trNotes" class="input-control" rows="2" placeholder="Observaciones médicas, zonas de trabajo o variantes..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('trainingSessionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTrainingSession">Guardar Sesión</button></div></div></div>
+  <div class="modal-backdrop" id="trainingSessionModal"><div class="modal modal-xl"><div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="tsModalTitle">Programar Sesión de Entrenamiento</span><span class="match-type-badge type-analyzed" id="trScopeBadge">Grupal</span></div><button class="modal-close" onclick="closeModal('trainingSessionModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div><label class="field-label">Fecha</label><input type="date" id="trDate" class="input-control" /></div><div><label class="field-label">Turno / Horario</label><select id="trTurn" class="input-control"><option value="Mañana (09:30)">Mañana (09:30)</option><option value="Mediodía (12:00)">Mediodía (12:00)</option><option value="Tarde (16:30)">Tarde (16:30)</option></select></div><div><label class="field-label">Carga de Trabajo</label><select id="trLoad" class="input-control"><option value="Baja">Baja (Recuperación)</option><option value="Media" selected>Media (Controlada)</option><option value="Alta">Alta (Exigente)</option></select></div><div id="trWeekStyleWrap"><label class="field-label">Estilo de la Semana</label><select id="trWeekStyle" class="input-control"><option value="Ataque">Ataque</option><option value="Posesión">Posesión</option><option value="Físico">Físico</option><option value="Equilibrado">Equilibrado</option><option value="Defensa">Defensa</option></select></div></div><div><label class="field-label">Título o Enfoque de la Sesión</label><input type="text" id="trTitle" class="input-control" placeholder="Ej. Salida de balón bajo presión y transiciones" /></div><div class="section-divider"><div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades de la Sesión (Físico, Técnico, Táctico, Recuperación)</span><span class="hint-text" id="trActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddTrainingActivity">+ Agregar actividad</button></div><div id="trActivitiesContainer" class="stack-sm"></div></div><div><label class="field-label">Indicaciones generales del cuerpo técnico</label><textarea id="trNotes" class="input-control" rows="2" placeholder="Observaciones médicas, zonas de trabajo o variantes..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('trainingSessionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTrainingSession">Guardar Sesión</button></div></div></div>
 
   <!-- MODAL VISOR DE VIDEO / PDF -->
   <div class="modal-backdrop backdrop-priority" id="mediaPreviewModal"><div class="modal modal-lg"><div class="modal-header"><span id="mpModalTitle">Recurso de Entrenamiento</span><button class="modal-close" onclick="closeMediaPreview()">&times;</button></div><div class="modal-body" id="mpModalBody"></div></div></div>
@@ -889,8 +892,242 @@
   <!-- MODAL MODIFICAR STATS -->
   <div class="modal-backdrop" id="editStatsModal"><div class="modal modal-lg"><div class="modal-header"><span>Modificar Atributos del Jugador (0 - 20)</span><button class="modal-close" onclick="closeModal('editStatsModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha de aplicación</label><input type="date" id="statsDateInput" class="input-control" /></div><div><label class="field-label">Motivo / Nota</label><input type="text" id="statsNoteInput" class="input-control" placeholder="Ej. Evaluación inicial" /></div></div><div class="attrs-3col" id="editStatsGrid"></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('editStatsModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveStats">Guardar Cambios</button></div></div></div>
 
-  <!-- MODAL PRUEBAS FÍSICAS + EXTRAS -->
-  <div class="modal-backdrop" id="logTestModal"><div class="modal modal-lg"><div class="modal-header"><span id="ltModalTitle">Registrar Prueba Física y Pruebas Extras</span><button class="modal-close" onclick="closeModal('logTestModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Jugador</label><select id="testPlayerSelect" class="input-control"></select></div><div><label class="field-label">Fecha de aplicación</label><input type="date" id="testDateInput" class="input-control" /></div></div><div><label class="field-label">Evaluador</label><input type="text" id="testEvalInput" class="input-control" value="Sofía Vargas (Prep. Física)" /></div><div class="section-divider"><span class="field-label text-navy">Pruebas Estándar</span><div class="form-grid-3 mb-sm"><div><label class="field-label">Velocidad 30m (seg)</label><input type="number" step="0.01" id="testSprint" class="input-control" value="4.08" /></div><div><label class="field-label">Test Yo-Yo (Nivel)</label><input type="number" step="0.1" id="testYoyo" class="input-control" value="18.6" /></div><div><label class="field-label">Salto CMJ (cm)</label><input type="number" id="testCmj" class="input-control" value="42" /></div></div><div class="form-grid-2"><div><label class="field-label">Agilidad T-Test (seg)</label><input type="number" step="0.01" id="testAgility" class="input-control" value="9.45" /></div><div><label class="field-label">% Grasa Corporal</label><input type="number" step="0.1" id="testFat" class="input-control" value="9.8" /></div></div></div><div class="section-divider"><div class="flex-between mb-sm"><span class="field-label mb-0 text-royal">Pruebas Extras Personalizadas</span><button type="button" class="btn btn-sm" id="btnAddExtraTestRow">+ Agregar prueba extra</button></div><div id="extraTestsContainer" class="stack-sm"></div></div><div><label class="field-label">Observaciones físicas</label><textarea id="testNoteInput" class="input-control" rows="2"></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('logTestModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTest">Guardar Pruebas</button></div></div></div>
+  <!-- MODAL PRUEBAS FÍSICAS Y EVALUACIONES BIOMECÁNICAS CON FÓRMULAS EN VIVO -->
+  <div class="modal-backdrop" id="logTestModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span id="ltModalTitle">Aplicar Prueba Física</span>
+          <span class="match-type-badge type-analyzed" id="ltProtocolBadge">Fuerza Explosiva</span>
+        </div>
+        <button class="modal-close" onclick="closeModal('logTestModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-4">
+          <div><label class="field-label">Jugador</label><select id="testPlayerSelect" class="input-control"></select></div>
+          <div><label class="field-label">Fecha de aplicación</label><input type="date" id="testDateInput" class="input-control" /></div>
+          <div><label class="field-label">Evaluador</label><input type="text" id="testEvalInput" class="input-control" value="Franco R. López" /></div>
+          <div><label class="field-label">Peso Corporal (kg)</label><input type="number" step="0.1" id="testMassKg" class="input-control tabular" value="75" /></div>
+        </div>
+
+        <div class="subtabs" id="ptProtocolTabs" style="flex-wrap:wrap; margin-top:2px; gap:4px;">
+          <button type="button" class="subtab-btn active" data-ptproto="force_platform">Plataformas (CMJ / DJ)</button>
+          <button type="button" class="subtab-btn" data-ptproto="fv_sprint">Perfil F-V (Sprints)</button>
+          <button type="button" class="subtab-btn" data-ptproto="nordbord">NordBord (Isquios)</button>
+          <button type="button" class="subtab-btn" data-ptproto="forceframe">ForceFrame (Cadera)</button>
+          <button type="button" class="subtab-btn" data-ptproto="wblt_ankle">Tobillo (WBLT) · CT</button>
+          <button type="button" class="subtab-btn" data-ptproto="hip_mobility">Cadera Clínica · CT</button>
+          <button type="button" class="subtab-btn" data-ptproto="hamstring_ext">Isquios (AKE/SLR) · CT</button>
+          <button type="button" class="subtab-btn" data-ptproto="thoracic_mob">Torácica (T1–T2) · CT</button>
+          <button type="button" class="subtab-btn" data-ptproto="standard">30m · Yo-Yo · CMJ · T-Test · Grasa</button>
+        </div>
+
+        <!-- 1. PLATAFORMAS DE FUERZA (FORCEDECKS / HAWKIN DYNAMICS) -->
+        <div id="ptPanel_force_platform" class="pt-proto-panel stack-sm section-divider">
+          <div class="hint-text"><strong>ForceDecks / Hawkin Dynamics:</strong> Ingresa tiempo de vuelo o altura (auto-calcula), tiempo de contracción para RSI-mod, ΔF/Δt para RFD y fuerzas izquierda/derecha para asimetrías excéntrica y concéntrica.</div>
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Countermovement Jump (CMJ)</span><span class="hint-text">h = (g·Tv²)/8 · RSI-mod = h(m)/T_contr · RFD = ΔF/Δt</span></div>
+            <div class="form-grid-4 mb-sm">
+              <div><label class="field-label">Tiempo Vuelo Tv (s)</label><input type="number" step="0.001" id="fpCmjFlight" class="input-control tabular pt-calc-inp" placeholder="Ej. 0.580" /></div>
+              <div><label class="field-label">Altura Salto (cm)</label><input type="number" step="0.1" id="fpCmjHeight" class="input-control tabular pt-calc-inp" placeholder="Auto o directo" /></div>
+              <div><label class="field-label">T. Contracción (s)</label><input type="number" step="0.01" id="fpCmjContr" class="input-control tabular pt-calc-inp" placeholder="Ej. 0.72" /></div>
+              <div><label class="field-label">RFD directo (N/s)</label><input type="number" step="1" id="fpRfdDirect" class="input-control tabular pt-calc-inp" placeholder="O calcular abajo" /></div>
+            </div>
+            <div class="form-grid-4 mb-sm">
+              <div><label class="field-label">RFD: ΔF Fuerza (N)</label><input type="number" step="1" id="fpRfdDf" class="input-control tabular pt-calc-inp" placeholder="Ej. 1450" /></div>
+              <div><label class="field-label">RFD: Δt Ventana (ms)</label><input type="number" step="1" id="fpRfdDt" class="input-control tabular pt-calc-inp" placeholder="Ej. 200" /></div>
+              <div><label class="field-label">Excéntrica Izq (N)</label><input type="number" step="1" id="fpExcL" class="input-control tabular pt-calc-inp" placeholder="Ej. 920" /></div>
+              <div><label class="field-label">Excéntrica Der (N)</label><input type="number" step="1" id="fpExcR" class="input-control tabular pt-calc-inp" placeholder="Ej. 960" /></div>
+            </div>
+            <div class="form-grid-2">
+              <div><label class="field-label">Concéntrica Izq (N)</label><input type="number" step="1" id="fpConcL" class="input-control tabular pt-calc-inp" placeholder="Ej. 1140" /></div>
+              <div><label class="field-label">Concéntrica Der (N)</label><input type="number" step="1" id="fpConcR" class="input-control tabular pt-calc-inp" placeholder="Ej. 1185" /></div>
+            </div>
+          </div>
+
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Drop Jump (DJ) — Opcional</span><span class="hint-text">RSI = Altura(m) / Tiempo Contacto(s) · Ref Tc ≤ 0.200 s</span></div>
+            <div class="form-grid-4">
+              <div><label class="field-label">Altura Caída (cm)</label><input type="number" step="1" id="fpDjDrop" class="input-control tabular pt-calc-inp" placeholder="Ej. 30" /></div>
+              <div><label class="field-label">T. Contacto Tc (s)</label><input type="number" step="0.001" id="fpDjContact" class="input-control tabular pt-calc-inp" placeholder="Ej. 0.185" /></div>
+              <div><label class="field-label">T. Vuelo Tv (s)</label><input type="number" step="0.001" id="fpDjFlight" class="input-control tabular pt-calc-inp" placeholder="Ej. 0.540" /></div>
+              <div><label class="field-label">Altura DJ (cm)</label><input type="number" step="0.1" id="fpDjHeight" class="input-control tabular pt-calc-inp" placeholder="Auto o directo" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. PERFIL FUERZA-VELOCIDAD HORIZONTAL (SPRINTS) -->
+        <div id="ptPanel_fv_sprint" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>1080 Sprint / Stalker ATS (Modelo Morin-Samozino):</strong> Ingresa los tiempos parciales de 10 m, 20 m y 30 m para obtener automáticamente F0, V0, Pmax, pendiente SFV y el diagnóstico de déficit de fuerza o velocidad.</div>
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Parciales de Aceleración y Radar</span><span class="hint-text">x(t) = V0·(t + τ·e^(-t/τ) − τ) · Pmax = (F0·V0)/4</span></div>
+            <div class="form-grid-4">
+              <div><label class="field-label">Tiempo 10 m (s) *</label><input type="number" step="0.01" id="fvT10" class="input-control tabular pt-calc-inp" placeholder="Ej. 1.76" /></div>
+              <div><label class="field-label">Tiempo 20 m (s) *</label><input type="number" step="0.01" id="fvT20" class="input-control tabular pt-calc-inp" placeholder="Ej. 2.98" /></div>
+              <div><label class="field-label">Tiempo 30 m (s) *</label><input type="number" step="0.01" id="fvT30" class="input-control tabular pt-calc-inp" placeholder="Ej. 4.10" /></div>
+              <div><label class="field-label">Vmax Radar (m/s, opc.)</label><input type="number" step="0.01" id="fvVmaxDirect" class="input-control tabular pt-calc-inp" placeholder="Auto por curva" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. NORDBORD (ISQUIOTIBIALES) -->
+        <div id="ptPanel_nordbord" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>NordBord (Nordic Hamstring Excéntrico):</strong> Referencia preventiva habitual &gt; 337–400 N según peso corporal y asimetría bilateral inferior al 10–15%.</div>
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Fuerza Excéntrica Máxima Isquiotibiales</span><span class="hint-text">Asim = |I−D|/max(I,D)×100 · Rel = F / Peso(kg)</span></div>
+            <div class="form-grid-2">
+              <div><label class="field-label">Pico Pierna Izquierda (N) *</label><input type="number" step="1" id="nbLeftN" class="input-control tabular pt-calc-inp" placeholder="Ej. 415" /></div>
+              <div><label class="field-label">Pico Pierna Derecha (N) *</label><input type="number" step="1" id="nbRightN" class="input-control tabular pt-calc-inp" placeholder="Ej. 398" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. FORCEFRAME (ADUCTORES / ABDUCTORES 45° Y 60°) -->
+        <div id="ptPanel_forceframe" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>ForceFrame — Prevención de Pubalgias y Lesiones Inguinales:</strong> Registra fuerza isométrica de cadera en 45° y/o 60°. Calcula automáticamente ratios Ad/Ab (ref ≥ 0.90) y asimetrías bilaterales (&lt; 10–15%).</div>
+          <div class="form-grid-2">
+            <div class="panel-box" style="padding:12px;">
+              <div class="fm-section-title mb-xs"><span>Cadera 45° (Isométrico)</span><span class="hint-text">Ratio = Ad / Ab</span></div>
+              <div class="form-grid-2 mb-sm">
+                <div><label class="field-label">Aductor Izq (N)</label><input type="number" step="1" id="ff45AdL" class="input-control tabular pt-calc-inp" placeholder="Ej. 410" /></div>
+                <div><label class="field-label">Aductor Der (N)</label><input type="number" step="1" id="ff45AdR" class="input-control tabular pt-calc-inp" placeholder="Ej. 425" /></div>
+              </div>
+              <div class="form-grid-2">
+                <div><label class="field-label">Abductor Izq (N)</label><input type="number" step="1" id="ff45AbL" class="input-control tabular pt-calc-inp" placeholder="Ej. 430" /></div>
+                <div><label class="field-label">Abductor Der (N)</label><input type="number" step="1" id="ff45AbR" class="input-control tabular pt-calc-inp" placeholder="Ej. 440" /></div>
+              </div>
+            </div>
+            <div class="panel-box" style="padding:12px;">
+              <div class="fm-section-title mb-xs"><span>Cadera 60° (Isométrico)</span><span class="hint-text">Ratio = Ad / Ab</span></div>
+              <div class="form-grid-2 mb-sm">
+                <div><label class="field-label">Aductor Izq (N)</label><input type="number" step="1" id="ff60AdL" class="input-control tabular pt-calc-inp" placeholder="Ej. 395" /></div>
+                <div><label class="field-label">Aductor Der (N)</label><input type="number" step="1" id="ff60AdR" class="input-control tabular pt-calc-inp" placeholder="Ej. 405" /></div>
+              </div>
+              <div class="form-grid-2">
+                <div><label class="field-label">Abductor Izq (N)</label><input type="number" step="1" id="ff60AbL" class="input-control tabular pt-calc-inp" placeholder="Ej. 415" /></div>
+                <div><label class="field-label">Abductor Der (N)</label><input type="number" step="1" id="ff60AbR" class="input-control tabular pt-calc-inp" placeholder="Ej. 420" /></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. TOBILLO DORSIFLEXIÓN — WBLT (SOLO CUERPO TÉCNICO) -->
+        <div id="ptPanel_wblt_ankle" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>Solo Cuerpo Técnico · Weight-Bearing Lunge Test (WBLT):</strong> Ingresa distancia punta-pared (cm) y/o ángulo tibial (°). Si ingresas solo una unidad, el sistema estima automáticamente la equivalencia (1 cm ≈ 3.6°). Élite: 35°–45° (10–14 cm); bandera roja si Δ &gt; 1.5 cm o &gt; 4°.</div>
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Estocada contra Pared (WBLT)</span><span class="hint-text">Dif = |I − D| · Bandera roja: &gt;1.5–2 cm o &gt;4°</span></div>
+            <div class="form-grid-4">
+              <div><label class="field-label">Distancia Izq (cm)</label><input type="number" step="0.1" id="wbCmL" class="input-control tabular pt-calc-inp" placeholder="Ej. 12.0" /></div>
+              <div><label class="field-label">Distancia Der (cm)</label><input type="number" step="0.1" id="wbCmR" class="input-control tabular pt-calc-inp" placeholder="Ej. 11.5" /></div>
+              <div><label class="field-label">Ángulo Tibial Izq (°)</label><input type="number" step="0.5" id="wbDegL" class="input-control tabular pt-calc-inp" placeholder="Auto o directo" /></div>
+              <div><label class="field-label">Ángulo Tibial Der (°)</label><input type="number" step="0.5" id="wbDegR" class="input-control tabular pt-calc-inp" placeholder="Auto o directo" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. CADERA CLÍNICA: RI/RE + THOMAS MODIFICADO + BKFO (SOLO CUERPO TÉCNICO) -->
+        <div id="ptPanel_hip_mobility" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>Solo Cuerpo Técnico · Evaluación Clínica de Cadera:</strong> Completa uno o los tres bloques (Rotaciones RI/RE, Test de Thomas Modificado y BKFO). Se calcula automáticamente TROM (RI+RE), asimetrías y alertas de pubalgia / FAI.</div>
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Rotación Interna (RI) y Externa (RE)</span><span class="hint-text">Ref: RI 30°–40° (alerta &lt;25°–30°) · RE 40°–50° · TROM = RI + RE</span></div>
+            <div class="form-grid-4">
+              <div><label class="field-label">RI Izquierda (°)</label><input type="number" step="1" id="hipRiL" class="input-control tabular pt-calc-inp" placeholder="Ej. 35" /></div>
+              <div><label class="field-label">RI Derecha (°)</label><input type="number" step="1" id="hipRiR" class="input-control tabular pt-calc-inp" placeholder="Ej. 34" /></div>
+              <div><label class="field-label">RE Izquierda (°)</label><input type="number" step="1" id="hipReL" class="input-control tabular pt-calc-inp" placeholder="Ej. 45" /></div>
+              <div><label class="field-label">RE Derecha (°)</label><input type="number" step="1" id="hipReR" class="input-control tabular pt-calc-inp" placeholder="Ej. 44" /></div>
+            </div>
+          </div>
+          <div class="form-grid-2">
+            <div class="panel-box" style="padding:12px;">
+              <div class="fm-section-title mb-xs"><span>Test de Thomas Modificado</span><span class="hint-text">Psoas ≤0° · Rodilla 80°–90°</span></div>
+              <div class="form-grid-2 mb-sm">
+                <div><label class="field-label">Psoas Muslo Izq (°)</label><input type="number" step="1" id="hipPsoasL" class="input-control tabular pt-calc-inp" placeholder="0 o neg. óptimo" /></div>
+                <div><label class="field-label">Psoas Muslo Der (°)</label><input type="number" step="1" id="hipPsoasR" class="input-control tabular pt-calc-inp" placeholder="0 o neg. óptimo" /></div>
+              </div>
+              <div class="form-grid-2">
+                <div><label class="field-label">Recto Fem. Rodilla Izq (°)</label><input type="number" step="1" id="hipRfL" class="input-control tabular pt-calc-inp" placeholder="Ej. 85" /></div>
+                <div><label class="field-label">Recto Fem. Rodilla Der (°)</label><input type="number" step="1" id="hipRfR" class="input-control tabular pt-calc-inp" placeholder="Ej. 84" /></div>
+              </div>
+            </div>
+            <div class="panel-box" style="padding:12px;">
+              <div class="fm-section-title mb-xs"><span>Bent Knee Fall Out (BKFO)</span><span class="hint-text">Distancia cabeza peroné a camilla (cm)</span></div>
+              <div class="form-grid-2">
+                <div><label class="field-label">BKFO Izquierda (cm)</label><input type="number" step="0.1" id="hipBkfoL" class="input-control tabular pt-calc-inp" placeholder="Ej. 11.0" /></div>
+                <div><label class="field-label">BKFO Derecha (cm)</label><input type="number" step="0.1" id="hipBkfoR" class="input-control tabular pt-calc-inp" placeholder="Ej. 11.5" /></div>
+              </div>
+              <div class="hint-text" style="margin-top:8px;">Menor distancia = mayor movilidad de cadera y aductores. Ref simetría: Δ ≤ 1.5–2 cm.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7. COMPLEJO ISQUIOTIBIAL: AKE (90-90) Y SLR (SOLO CUERPO TÉCNICO) -->
+        <div id="ptPanel_hamstring_ext" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>Solo Cuerpo Técnico · Extensibilidad Isquiotibial:</strong> Registra AKE (ángulo poplíteo faltante para 0° — calcula automáticamente la extensión real 180° − faltante) y/o SLR pasivo (ref 75°–85°).</div>
+          <div class="form-grid-2">
+            <div class="panel-box" style="padding:12px;">
+              <div class="fm-section-title mb-xs"><span>AKE / Test 90-90 (Faltante para 0°)</span><span class="hint-text">Ref élite: &lt;15°–20° (160°–165°+)</span></div>
+              <div class="form-grid-2">
+                <div><label class="field-label">Faltante Izq (°)</label><input type="number" step="1" id="hmAkeL" class="input-control tabular pt-calc-inp" placeholder="Ej. 15" /></div>
+                <div><label class="field-label">Faltante Der (°)</label><input type="number" step="1" id="hmAkeR" class="input-control tabular pt-calc-inp" placeholder="Ej. 16" /></div>
+              </div>
+            </div>
+            <div class="panel-box" style="padding:12px;">
+              <div class="fm-section-title mb-xs"><span>Straight Leg Raise (SLR Pasivo)</span><span class="hint-text">Ref futbolistas: 75°–85°</span></div>
+              <div class="form-grid-2">
+                <div><label class="field-label">SLR Izquierda (°)</label><input type="number" step="1" id="hmSlrL" class="input-control tabular pt-calc-inp" placeholder="Ej. 80" /></div>
+                <div><label class="field-label">SLR Derecha (°)</label><input type="number" step="1" id="hmSlrR" class="input-control tabular pt-calc-inp" placeholder="Ej. 78" /></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 8. MOVILIDAD TORÁCICA Y LUMBAR: LUMBAR LOCKED ROTATION (SOLO CUERPO TÉCNICO) -->
+        <div id="ptPanel_thoracic_mob" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <div class="hint-text"><strong>Solo Cuerpo Técnico · Lumbar Locked Rotation Test (T1–T2):</strong> Pelvis bloqueada sobre talones, inclinómetro en T1–T2. Referencia élite: 45°–50° por lado con simetría casi exacta (Δ &lt; 5°).</div>
+          <div class="panel-box" style="padding:12px;">
+            <div class="fm-section-title mb-xs"><span>Rotación Torácica (Cadena Cruzada)</span><span class="hint-text">Prom = (I + D)/2 · Dif = |I − D| &lt; 5°</span></div>
+            <div class="form-grid-2">
+              <div><label class="field-label">Rotación Izquierda (°) *</label><input type="number" step="1" id="thLeftDeg" class="input-control tabular pt-calc-inp" placeholder="Ej. 48" /></div>
+              <div><label class="field-label">Rotación Derecha (°) *</label><input type="number" step="1" id="thRightDeg" class="input-control tabular pt-calc-inp" placeholder="Ej. 47" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 9. PRUEBAS FÍSICAS (30M, YO-YO, CMJ, T-TEST, % GRASA) + EXTRAS -->
+        <div id="ptPanel_standard" class="pt-proto-panel stack-sm section-divider" style="display:none;">
+          <span class="field-label text-navy">Pruebas Físicas (Velocidad 30m, Test Yo-Yo, Salto CMJ, Agilidad T-Test, % Grasa)</span>
+          <div class="form-grid-3 mb-sm">
+            <div><label class="field-label">Velocidad 30m (seg)</label><input type="number" step="0.01" id="testSprint" class="input-control tabular pt-calc-inp" placeholder="Ej. 4.08" /></div>
+            <div><label class="field-label">Test Yo-Yo (Nivel)</label><input type="number" step="0.1" id="testYoyo" class="input-control tabular pt-calc-inp" placeholder="Ej. 18.6" /></div>
+            <div><label class="field-label">Salto CMJ (cm)</label><input type="number" step="0.1" id="testCmj" class="input-control tabular pt-calc-inp" placeholder="Ej. 42" /></div>
+          </div>
+          <div class="form-grid-2">
+            <div><label class="field-label">Agilidad T-Test (seg)</label><input type="number" step="0.01" id="testAgility" class="input-control tabular pt-calc-inp" placeholder="Ej. 9.45" /></div>
+            <div><label class="field-label">% Grasa Corporal</label><input type="number" step="0.1" id="testFat" class="input-control tabular pt-calc-inp" placeholder="Ej. 9.8" /></div>
+          </div>
+          <div class="section-divider">
+            <div class="flex-between mb-sm">
+              <span class="field-label mb-0 text-royal">Pruebas Extras Personalizadas</span>
+              <button type="button" class="btn btn-sm" id="btnAddExtraTestRow">+ Agregar prueba extra</button>
+            </div>
+            <div id="extraTestsContainer" class="stack-sm"></div>
+          </div>
+        </div>
+
+        <!-- PANEL EN VIVO DE FÓRMULAS Y RESULTADOS CALCULADOS -->
+        <div id="ptLiveCalcPreview" class="validation-banner"></div>
+
+        <div>
+          <label class="field-label">Observaciones / Conclusión Clínica-Física</label>
+          <textarea id="testNoteInput" class="input-control" rows="2" placeholder="Ej. Excelente reactividad en DJ; reforzar isquio izquierdo en sesiones individuales."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('logTestModal')">Cancelar</button>
+        <button class="btn btn-primary" id="btnSaveTest">Guardar Evaluación</button>
+      </div>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
 

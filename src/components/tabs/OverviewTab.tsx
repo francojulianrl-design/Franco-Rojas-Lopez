@@ -2,32 +2,55 @@ import React, { useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
+  Brain,
   CheckCircle2,
+  ClipboardCheck,
+  Clock,
   Compass,
+  Droplets,
   Phone,
   ShieldAlert,
   Star,
   TrendingDown,
   TrendingUp,
   UserCheck,
+  Utensils,
 } from 'lucide-react';
 import {
   ATTR_SCHEMA,
   KEY_ATTRS_BY_LINE,
+  MEDICAL_INSTRUMENTS,
+  MedicalInstrumentKey,
   POSITIONS_CATALOG,
   Player,
   ROLE_DESCRIPTIONS_CP,
   ROLE_DESCRIPTIONS_SP,
+  ScheduledMedTest,
+  TODAY,
+  TeamNutritionPlan,
   aggregateMatchStats,
+  getEffectiveNutritionPlan,
   getPosObj,
   getRoleShortAbbr,
+  getScheduledTestsForDate,
+  hasPlayerAnsweredTestOnDate,
 } from '../../data/clubData';
 import { PlayerAvatarSvg } from '../FutbolInLogo';
 
 interface OverviewTabProps {
   player: Player;
+  scheduledMedTests: ScheduledMedTest[];
+  teamNutritionPlan?: TeamNutritionPlan;
   onGoToMedical: () => void;
+  onOpenTest: (instrument: MedicalInstrumentKey, dateIso: string) => void;
 }
+
+const SURVEY_SHORT_LABELS: Record<MedicalInstrumentKey, string> = {
+  hooper: '¿Cómo llegas hoy? (Hooper)',
+  tqr: 'Batería de recuperación (TQR)',
+  srpe: 'Esfuerzo del entreno (s-RPE)',
+  restq36: 'Balance semanal (RESTQ)',
+};
 
 type AttrCategory = 'tecnico' | 'mental' | 'fisico';
 
@@ -53,8 +76,29 @@ function computeRadarAxes(player: Player): { label: string; value: number }[] {
   ];
 }
 
-export const OverviewTab: React.FC<OverviewTabProps> = ({ player, onGoToMedical }) => {
+export const OverviewTab: React.FC<OverviewTabProps> = ({
+  player,
+  scheduledMedTests,
+  teamNutritionPlan,
+  onGoToMedical,
+  onOpenTest,
+}) => {
   const [attrCat, setAttrCat] = useState<AttrCategory>('tecnico');
+  const nutritionPlan = useMemo(
+    () => getEffectiveNutritionPlan(player, teamNutritionPlan),
+    [player, teamNutritionPlan]
+  );
+
+  const scheduledToday = useMemo(
+    () => getScheduledTestsForDate(scheduledMedTests, TODAY, player.id),
+    [scheduledMedTests, player.id]
+  );
+  const pendingToday = useMemo(
+    () => scheduledToday.filter((t) => !hasPlayerAnsweredTestOnDate(player, t.instrument, TODAY)),
+    [scheduledToday, player]
+  );
+  const answeredTodayCount = scheduledToday.length - pendingToday.length;
+  const surveysUpToDate = pendingToday.length === 0;
 
   const posObj = getPosObj(player.posCode);
   const keyAttrs = useMemo(() => new Set(KEY_ATTRS_BY_LINE[posObj.line] || []), [posObj.line]);
@@ -192,6 +236,103 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ player, onGoToMedical 
             </span>
           </button>
         )}
+      </section>
+
+      {/* Pending Survey Alert — ONLY shown while there are unanswered tests */}
+      {!surveysUpToDate && (
+        <section className="rounded-2xl bg-amber-50 border-2 border-amber-400/90 p-3.5 space-y-2.5">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-500 text-[#0B0D11] flex items-center justify-center shrink-0 mt-0.5">
+                <Clock className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-amber-950">
+                  Falta responder {pendingToday.length}{' '}
+                  {pendingToday.length === 1 ? 'encuesta hoy' : 'encuestas hoy'}
+                </div>
+                <p className="text-[11px] text-amber-900/90 mt-0.5 leading-snug">
+                  Al completarla, este aviso desaparece automáticamente.
+                </p>
+              </div>
+            </div>
+            <span className="font-mono text-[11px] font-bold text-amber-900 shrink-0 tabular-nums">
+              {answeredTodayCount}/{scheduledToday.length}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            {pendingToday.map((item) => {
+              const instName =
+                SURVEY_SHORT_LABELS[item.instrument] ||
+                MEDICAL_INSTRUMENTS.find((i) => i.key === item.instrument)?.name ||
+                item.instrument;
+              return (
+                <div
+                  key={item.id}
+                  className="rounded-xl bg-white border border-amber-200 px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ClipboardCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="text-xs font-semibold text-slate-900 truncate">{instName}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onOpenTest(item.instrument, TODAY)}
+                    className="min-h-[36px] px-3 rounded-lg bg-[#0B0D11] text-[#F3D27A] text-[11px] font-bold whitespace-nowrap shrink-0 hover:bg-slate-800 transition-colors"
+                  >
+                    Responder
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Simple Daily Nutrition & Focus Quick Guide */}
+      <section className="rounded-2xl bg-white border border-slate-200 p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-sm font-bold text-slate-900 tracking-tight">
+              Tu Guía de Hoy
+            </h3>
+            <p className="text-[11px] text-slate-500">Nutrición, hidratación y enfoque mental</p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoToMedical}
+            className="min-h-[36px] px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-900 text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors"
+          >
+            Abrir guía →
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+              <Utensils className="w-3.5 h-3.5 text-[#C58F24] shrink-0" />
+              Plato de Hoy
+            </div>
+            <div className="text-xs font-bold text-slate-900 mt-1 truncate">
+              {nutritionPlan.dayType}
+            </div>
+            <div className="flex items-center gap-1 text-[11px] text-sky-700 font-medium mt-1">
+              <Droplets className="w-3 h-3 shrink-0" />
+              <span className="font-mono tabular-nums">Meta {nutritionPlan.hydrationGoalL} L agua</span>
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-2.5">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-violet-800">
+              <Brain className="w-3.5 h-3.5 text-violet-600 shrink-0" />
+              Rutina Mental
+            </div>
+            <div className="text-xs font-semibold text-slate-900 mt-1 line-clamp-2 leading-snug">
+              {player.psychology?.focusRoutine || 'Respiración 4-7-8 (2 min antes de salir)'}
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* Octagon Radar Profile */}

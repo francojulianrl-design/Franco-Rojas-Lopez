@@ -67,13 +67,14 @@ service cloud.firestore {
         list.size() <= 12 &&
         list[0] is map &&
         list[0].keys().hasAll(['type', 'exercise', 'description', 'load', 'measureType', 'measureValue']) &&
-        list[0].keys().hasOnly(['type', 'exercise', 'description', 'load', 'measureType', 'measureValue']) &&
+        list[0].keys().hasOnly(['type', 'exercise', 'description', 'load', 'measureType', 'measureValue', 'videoUrl']) &&
         list[0].type is string && list[0].type.size() <= 40 &&
         list[0].exercise is string && list[0].exercise.size() >= 2 && list[0].exercise.size() <= 120 &&
         list[0].description is string && list[0].description.size() <= 300 &&
         list[0].load in ['Baja', 'Media', 'Alta'] &&
         list[0].measureType is string && list[0].measureType.size() <= 32 &&
-        list[0].measureValue is string && list[0].measureValue.size() <= 60;
+        list[0].measureValue is string && list[0].measureValue.size() <= 60 &&
+        (!('videoUrl' in list[0]) || (list[0].videoUrl is string && list[0].videoUrl.size() <= 400));
     }
 
     function isValidTrainingSession(data) {

@@ -1,4 +1,5 @@
-const STORAGE_KEY = 'fm24_coach_suite_v6';
+const STORAGE_KEY = 'fm24_coach_suite_v7_clean';
+const LEGACY_STORAGE_KEYS = ['fm24_coach_suite_v6', 'futbol_in_mobile_player_v1', 'futbol_in_mobile_v1'];
 const SESSION_USER_KEY = 'tactiq_active_user_id_v1';
 const TODAY = '2026-12-09';
 
@@ -15,35 +16,28 @@ const ROLE_PERMISSIONS = {
 
 function createDefaultAccounts() {
   return [
-    { id: 'acc_dt',   fullName: 'Manuel Pellegrini', role: 'DT',                playerId: null, password: '1902', active: true },
-    { id: 'acc_ay',   fullName: 'Carlos Méndez',     role: 'Ayudante Técnico',  playerId: null, password: '1902', active: true },
-    { id: 'acc_pf',   fullName: 'Sofía Vargas',      role: 'Preparador Físico', playerId: null, password: '1902', active: true },
-    { id: 'acc_kn',   fullName: 'Marcos Videla',     role: 'Kinesiólogo',       playerId: null, password: '1902', active: true },
-    { id: 'acc_pr',   fullName: 'Florentino Pérez',  role: 'Presidente',        playerId: null, password: '1902', active: true },
-    { id: 'acc_dr',   fullName: 'José Ángel',        role: 'Directivo',         playerId: null, password: '1902', active: true },
-    { id: 'acc_p101', fullName: 'Tomás Martinelli',  role: 'Jugador',           playerId: 101,  password: '1902', active: true },
-    { id: 'acc_p111', fullName: 'Carlos Espí',       role: 'Jugador',           playerId: 111,  password: '1902', active: true }
+    { id: 'acc_dt', fullName: 'Franco R López', role: 'DT', playerId: null, password: '1902', active: true }
   ];
 }
 
 // ===== CATÁLOGO DE POSICIONES SUBDIVIDIDAS (16 ZONAS) =====
 const POSITIONS_CATALOG = [
-  { code: 'POR_C', short: 'POR (C)', label: 'Portero (Centro)', line: 'POR', side: 'C', cat: 'GK', coord: { x: 10, y: 50 } },
-  { code: 'DF_D',  short: 'DF (D)',  label: 'Defensa (Derecha)', line: 'DEF', side: 'D', cat: 'DF_LAT', coord: { x: 24, y: 80 } },
-  { code: 'DF_I',  short: 'DF (I)',  label: 'Defensa (Izquierda)', line: 'DEF', side: 'I', cat: 'DF_LAT', coord: { x: 24, y: 20 } },
-  { code: 'DF_C',  short: 'DF (C)',  label: 'Defensa (Centro)', line: 'DEF', side: 'C', cat: 'CB', coord: { x: 24, y: 50 } },
-  { code: 'CR_D',  short: 'CR (D)',  label: 'Carrilero (Derecha)', line: 'DEF', side: 'D', cat: 'WB', coord: { x: 37, y: 83 } },
-  { code: 'CR_I',  short: 'CR (I)',  label: 'Carrilero (Izquierda)', line: 'DEF', side: 'I', cat: 'WB', coord: { x: 37, y: 17 } },
-  { code: 'MCD_D', short: 'MCD (D)', label: 'Mediocentro (Derecha)', line: 'MED', side: 'D', cat: 'DM', coord: { x: 43, y: 69 } },
-  { code: 'MCD_I', short: 'MCD (I)', label: 'Mediocentro (Izquierda)', line: 'MED', side: 'I', cat: 'DM', coord: { x: 43, y: 31 } },
-  { code: 'MCD_C', short: 'MCD (C)', label: 'Mediocentro (Centro)', line: 'MED', side: 'C', cat: 'DM', coord: { x: 43, y: 50 } },
-  { code: 'MC_D',  short: 'MC (D)',  label: 'Centrocampista (Derecha)', line: 'MED', side: 'D', cat: 'CM', coord: { x: 58, y: 74 } },
-  { code: 'MC_I',  short: 'MC (I)',  label: 'Centrocampista (Izquierda)', line: 'MED', side: 'I', cat: 'CM', coord: { x: 58, y: 26 } },
-  { code: 'MC_C',  short: 'MC (C)',  label: 'Centrocampista (Centro)', line: 'MED', side: 'C', cat: 'CM', coord: { x: 58, y: 50 } },
-  { code: 'MP_D',  short: 'MP (D)',  label: 'Mediapunta (Derecha)', line: 'DEL', side: 'D', cat: 'AM_W', coord: { x: 75, y: 80 } },
-  { code: 'MP_I',  short: 'MP (I)',  label: 'Mediapunta (Izquierda)', line: 'DEL', side: 'I', cat: 'AM_W', coord: { x: 75, y: 20 } },
-  { code: 'MP_C',  short: 'MP (C)',  label: 'Mediapunta (Centro)', line: 'DEL', side: 'C', cat: 'AM_C', coord: { x: 74, y: 50 } },
-  { code: 'DL_C',  short: 'DL (C)',  label: 'Delantero (Centro)', line: 'DEL', side: 'C', cat: 'ST', coord: { x: 89, y: 50 } }
+  { code: 'POR_C', short: 'POR',  label: 'Portero',               line: 'POR', side: 'C', cat: 'GK',     coord: { x: 10, y: 50 } },
+  { code: 'DF_D',  short: 'LD',   label: 'Lateral Derecho',       line: 'DEF', side: 'D', cat: 'DF_LAT', coord: { x: 24, y: 80 } },
+  { code: 'DF_I',  short: 'LI',   label: 'Lateral Izquierdo',     line: 'DEF', side: 'I', cat: 'DF_LAT', coord: { x: 24, y: 20 } },
+  { code: 'DF_C',  short: 'DFC',  label: 'Defensa Central',       line: 'DEF', side: 'C', cat: 'CB',     coord: { x: 24, y: 50 } },
+  { code: 'CR_D',  short: 'CRD',  label: 'Carrilero Derecho',     line: 'DEF', side: 'D', cat: 'WB',     coord: { x: 37, y: 83 } },
+  { code: 'CR_I',  short: 'CRI',  label: 'Carrilero Izquierdo',   line: 'DEF', side: 'I', cat: 'WB',     coord: { x: 37, y: 17 } },
+  { code: 'MCD_D', short: 'MCDD', label: 'Mediocentro Derecho',   line: 'MED', side: 'D', cat: 'DM',     coord: { x: 43, y: 69 } },
+  { code: 'MCD_I', short: 'MCDI', label: 'Mediocentro Izquierdo', line: 'MED', side: 'I', cat: 'DM',     coord: { x: 43, y: 31 } },
+  { code: 'MCD_C', short: 'MCD',  label: 'Mediocentro Defensivo', line: 'MED', side: 'C', cat: 'DM',     coord: { x: 43, y: 50 } },
+  { code: 'MC_D',  short: 'MD',   label: 'Interior Derecho',      line: 'MED', side: 'D', cat: 'CM',     coord: { x: 58, y: 74 } },
+  { code: 'MC_I',  short: 'MI',   label: 'Interior Izquierdo',    line: 'MED', side: 'I', cat: 'CM',     coord: { x: 58, y: 26 } },
+  { code: 'MC_C',  short: 'MC',   label: 'Mediocampista Central', line: 'MED', side: 'C', cat: 'CM',     coord: { x: 58, y: 50 } },
+  { code: 'MP_D',  short: 'ED',   label: 'Extremo Derecho',       line: 'DEL', side: 'D', cat: 'AM_W',   coord: { x: 75, y: 80 } },
+  { code: 'MP_I',  short: 'EI',   label: 'Extremo Izquierdo',     line: 'DEL', side: 'I', cat: 'AM_W',   coord: { x: 75, y: 20 } },
+  { code: 'MP_C',  short: 'MP',   label: 'Mediapunta',            line: 'DEL', side: 'C', cat: 'AM_C',   coord: { x: 74, y: 50 } },
+  { code: 'DL_C',  short: 'DC',   label: 'Delantero Centro',      line: 'DEL', side: 'C', cat: 'ST',     coord: { x: 89, y: 50 } }
 ];
 
 // ===== CATÁLOGO DE 12 ZONAS NORMALIZADAS PARA ANÁLISIS EN VIVO Y MAPA DE CALOR =====
@@ -65,152 +59,200 @@ const ANALYSIS_ZONES = [
 // ===== ROLES CON BALÓN (CP) =====
 const ROLES_IN_POSSESSION = {
   GK: [
-    { name: 'Portero (GK)', abbr: 'POR', desc: 'Distribuye en corto o medio alcance de forma segura y equilibrada.' },
-    { name: 'Portero con toque (BPGK)', abbr: 'PJP', desc: 'Actúa como hombre libre en salida, atrae presión rival y busca pases progresivos.' },
-    { name: 'Portero práctico (NNGK)', abbr: 'PPR', desc: 'Despeja en largo sin asumir riesgos ante presión alta.' }
+    { name: 'Portero', abbr: 'POR', desc: 'Distribuye en corto o medio alcance de forma segura y equilibrada.' },
+    { name: 'Portero con toque', abbr: 'PJP', desc: 'Actúa como hombre libre en salida, atrae presión rival y busca pases progresivos.' },
+    { name: 'Portero práctico', abbr: 'PPR', desc: 'Despeja en largo sin asumir riesgos ante presión alta.' }
   ],
   CB: [
-    { name: 'Defensa central (CB)', abbr: 'DFC', desc: 'Circulación limpia y segura sin aventurarse en exceso.' },
-    { name: 'Central con toque (BPCB)', abbr: 'CCT', desc: 'Conduce hacia adelante y filtra pases verticales rompiendo líneas.' },
-    { name: 'Central práctico (NNCB)', abbr: 'CPR', desc: 'Prioriza despejar rápido y evitar pérdidas en zonas sensibles.' },
-    { name: 'Central adelantado (ACB)', abbr: 'CAD', desc: 'Avanza a la zona de mediocentros para generar superioridad.' }
+    { name: 'Defensa central', abbr: 'DFC', desc: 'Circulación limpia y segura sin aventurarse en exceso.' },
+    { name: 'Central con toque', abbr: 'CCT', desc: 'Conduce hacia adelante y filtra pases verticales rompiendo líneas.' },
+    { name: 'Central práctico', abbr: 'CPR', desc: 'Prioriza despejar rápido y evitar pérdidas en zonas sensibles.' },
+    { name: 'Central adelantado', abbr: 'CAD', desc: 'Avanza a la zona de mediocentros para generar superioridad.' }
   ],
   DF_LAT: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : 'Derecha', opp = side === 'I' ? 'izquierdo' : 'derecho', band = side === 'I' ? 'izquierda' : 'derecha';
+    const opp = side === 'I' ? 'izquierdo' : 'derecho', band = side === 'I' ? 'izquierda' : 'derecha';
     return [
-      { name: `Lateral — ${dir}`, abbr: 'LAT', desc: `Ofrece apoyo por banda ${band} manteniendo equilibrio posicional.` },
-      { name: `Lateral interior — ${dir}`, abbr: 'LAI', desc: `Se cierra por dentro como tercer central ${opp} en salida de balón.` },
-      { name: `Central abierto — ${dir}`, abbr: 'CAB', desc: `En línea de 3, se abre por la ${band} y se proyecta por el carril exterior.` },
-      { name: `Defensa central (CB) — ${dir}`, abbr: 'DFC', desc: `Circulación limpia y segura sin aventurarse en exceso.` },
-      { name: `Central con toque (BPCB) — ${dir}`, abbr: 'CCT', desc: `Conduce hacia adelante y filtra pases verticales rompiendo líneas.` },
-      { name: `Central práctico (NNCB) — ${dir}`, abbr: 'CPR', desc: `Prioriza despejar rápido y evitar pérdidas en zonas sensibles.` }
+      { name: 'Lateral', abbr: 'LAT', desc: `Ofrece apoyo por banda ${band} manteniendo equilibrio posicional.` },
+      { name: 'Lateral interior', abbr: 'LAI', desc: `Se cierra por dentro como tercer central ${opp} en salida de balón.` },
+      { name: 'Central abierto', abbr: 'CAB', desc: `En línea de 3, se abre por la ${band} y se proyecta por el carril exterior.` },
+      { name: 'Defensa central', abbr: 'DFC', desc: 'Circulación limpia y segura sin aventurarse en exceso.' },
+      { name: 'Central con toque', abbr: 'CCT', desc: 'Conduce hacia adelante y filtra pases verticales rompiendo líneas.' },
+      { name: 'Central práctico', abbr: 'CPR', desc: 'Prioriza despejar rápido y evitar pérdidas en zonas sensibles.' }
     ];
   },
   WB: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : 'Derecha', opp = side === 'I' ? 'izquierdo' : 'derecho', band = side === 'I' ? 'izquierda' : 'derecha';
+    const opp = side === 'I' ? 'izquierdo' : 'derecho', band = side === 'I' ? 'izquierda' : 'derecha';
     return [
-      { name: `Carrilero — ${dir}`, abbr: 'CRR', desc: `Sube constantemente por el carril ${opp} para dar amplitud y centrar.` },
-      { name: `Carrilero inverso — ${dir}`, abbr: 'CRI', desc: `Se mete hacia el mediocampo desde la ${band} para asociarse por dentro.` },
-      { name: `Carrilero adelantado — ${dir}`, abbr: 'LOA', desc: `Actúa casi como extremo por la ${band} con alta proyección ofensiva.` },
-      { name: `Carrilero organizador — ${dir}`, abbr: 'CRO', desc: `Genera juego desde la banda ${band} con centros tempranos, diagonales y pases filtrados.` },
-      { name: `Lateral — ${dir}`, abbr: 'LAT', desc: `Ofrece apoyo por banda ${band} manteniendo equilibrio posicional.` },
-      { name: `Lateral interior — ${dir}`, abbr: 'LAI', desc: `Se cierra por dentro como tercer central ${opp} en salida de balón.` }
+      { name: 'Carrilero', abbr: 'CRR', desc: `Sube constantemente por el carril ${opp} para dar amplitud y centrar.` },
+      { name: 'Carrilero inverso', abbr: 'CRI', desc: `Se mete hacia el mediocampo desde la ${band} para asociarse por dentro.` },
+      { name: 'Carrilero adelantado', abbr: 'LOA', desc: `Actúa casi como extremo por la ${band} con alta proyección ofensiva.` },
+      { name: 'Carrilero organizador', abbr: 'CRO', desc: `Genera juego desde la banda ${band} con centros tempranos, diagonales y pases filtrados.` },
+      { name: 'Lateral', abbr: 'LAT', desc: `Ofrece apoyo por banda ${band} manteniendo equilibrio posicional.` },
+      { name: 'Lateral interior', abbr: 'LAI', desc: `Se cierra por dentro como tercer central ${opp} en salida de balón.` }
     ];
   },
   MID: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : side === 'D' ? 'Derecha' : 'Centro';
     const list = [
-      { name: `Mediocentro / Centrocampista (${dir})`, abbr: 'MC', desc: 'Apoyo posicional equilibrado para conectar defensa y ataque.' },
-      { name: `Pivote organizador (DLP) (${dir})`, abbr: 'PVO', desc: 'Se ofrece en la base para marcar el ritmo y distribuir en corto y largo.' },
-      { name: `Organizador de mediocampo (${dir})`, abbr: 'OM', desc: 'Sube con el balón, pide apoyos constantes y filtra pases ofensivos.' },
-      { name: `Todocampista (Box-to-Box) (${dir})`, abbr: 'CTD', desc: 'Recorre área a área aportando volumen, conducción y llegada a segunda línea.' },
-      { name: `Organizador todoterreno (${dir})`, abbr: 'CO', desc: 'Se mueve libremente por la medular pidiendo el balón y creando juego.' }
+      { name: 'Mediocentro', abbr: 'MC', desc: 'Apoyo posicional equilibrado para conectar defensa y ataque.' },
+      { name: 'Pivote organizador', abbr: 'PVO', desc: 'Se ofrece en la base para marcar el ritmo y distribuir en corto y largo.' },
+      { name: 'Organizador', abbr: 'OM', desc: 'Sube con el balón, pide apoyos constantes y filtra pases ofensivos.' },
+      { name: 'Todocampista', abbr: 'CTD', desc: 'Recorre área a área aportando volumen, conducción y llegada a segunda línea.' },
+      { name: 'Organizador todoterreno', abbr: 'CO', desc: 'Se mueve libremente por la medular pidiendo el balón y creando juego.' }
     ];
-    if (side === 'C') list.splice(2, 0, { name: 'Medio cierre (Halfback) (Centro)', abbr: 'MCI', desc: 'Se incrusta entre centrales formando línea de 3 en la salida.' });
+    if (side === 'C') list.splice(2, 0, { name: 'Medio cierre', abbr: 'MCI', desc: 'Se incrusta entre centrales formando línea de 3 en la salida.' });
     else {
       const adj = side === 'I' ? 'izquierdo' : 'derecho';
       list.push(
-        { name: `Centrocampista abierto — ${dir}`, abbr: 'CAB', desc: `Cubre el pasillo exterior/interior ${adj} dando equilibrio.` },
-        { name: `Centrocampista de pasillo — ${dir}`, abbr: 'CPA', desc: `Ataca el espacio intermedio ${adj} entre lateral y central rival.` }
+        { name: 'Interior abierto', abbr: 'CAB', desc: `Cubre el pasillo exterior/interior ${adj} dando equilibrio.` },
+        { name: 'Interior de pasillo', abbr: 'CPA', desc: `Ataca el espacio intermedio ${adj} entre lateral y central rival.` }
       );
     }
     return list;
   },
   AM_W: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : 'Derecha', band = side === 'I' ? 'izquierda' : 'derecha';
+    const band = side === 'I' ? 'izquierda' : 'derecha';
     return [
-      { name: `Extremo — ${dir}`, abbr: 'EXT', desc: `Mantiene amplitud pegado a la banda ${band}, encara y busca centrar.` },
-      { name: `Extremo interior — ${dir}`, abbr: 'EXI', desc: `Parte desde la ${band} y recorta hacia dentro liberando el carril.` },
-      { name: `Extremo organizador — ${dir}`, abbr: 'EXO', desc: `Se cierra desde la ${band} para crear juego y filtrar el último pase.` },
-      { name: `Delantero interior — ${dir}`, abbr: 'DLI', desc: `Busca diagonales agresivas hacia el área desde la ${band} para finalizar.` },
-      { name: `Delantero de pasillo — ${dir}`, abbr: 'EPD', desc: `Ataca espacios libres en el área desde la ${band} sin intervenir tanto en la creación.` }
+      { name: 'Extremo', abbr: 'EXT', desc: `Mantiene amplitud pegado a la banda ${band}, encara y busca centrar.` },
+      { name: 'Extremo interior', abbr: 'EXI', desc: `Parte desde la ${band} y recorta hacia dentro liberando el carril.` },
+      { name: 'Extremo organizador', abbr: 'EXO', desc: `Se cierra desde la ${band} para crear juego y filtrar el último pase.` },
+      { name: 'Delantero interior', abbr: 'DLI', desc: `Busca diagonales agresivas hacia el área desde la ${band} para finalizar.` },
+      { name: 'Delantero de pasillo', abbr: 'EPD', desc: `Ataca espacios libres en el área desde la ${band} sin intervenir tanto en la creación.` }
     ];
   },
   AM_C: [
-    { name: 'Mediapunta (AM) (Centro)', abbr: 'MP', desc: 'Se ubica entre líneas para enlazar mediocentros y delanteros.' },
-    { name: 'Rol libre (Free Role) (Centro)', abbr: 'LIB', desc: 'Libertad de movimiento para buscar balón y generar ventajas.' },
-    { name: 'Delantero sorpresa (Shadow Striker)', abbr: 'DLS', desc: 'Llega con fuerza al área aprovechando los espacios que libera el punta.' }
+    { name: 'Mediapunta', abbr: 'MP', desc: 'Se ubica entre líneas para enlazar mediocentros y delanteros.' },
+    { name: 'Rol libre', abbr: 'LIB', desc: 'Libertad de movimiento para buscar balón y generar ventajas.' },
+    { name: 'Delantero sorpresa', abbr: 'DLS', desc: 'Llega con fuerza al área aprovechando los espacios que libera el punta.' }
   ],
   ST: [
-    { name: 'Delantero centro (CF)', abbr: 'DLC', desc: 'Referencia integral: combina apoyos, juego de espaldas y desmarques.' },
-    { name: 'Ariete (Poacher)', abbr: 'ARI', desc: 'Juega al límite del fuera de juego enfocado en rematar dentro del área.' },
+    { name: 'Delantero centro', abbr: 'DLC', desc: 'Referencia integral: combina apoyos, juego de espaldas y desmarques.' },
+    { name: 'Ariete', abbr: 'ARI', desc: 'Juega al límite del fuera de juego enfocado en rematar dentro del área.' },
     { name: 'Delantero de ruptura central', abbr: 'DRU', desc: 'Ataca continuamente el espacio a la espalda de los centrales por el carril central.' },
-    { name: 'Delantero de ruptura — Izquierda', abbr: 'DRI', desc: 'Cae hacia el canal izquierdo para estirar la defensa y atacar el espacio.' },
-    { name: 'Delantero de ruptura — Derecha', abbr: 'DRD', desc: 'Cae hacia el canal derecho para estirar la defensa y atacar el espacio.' },
-    { name: 'Falso 9 (False 9)', abbr: 'F9', desc: 'Retrocede a zonas intermedias para atraer centrales y generar superioridad interior.' },
-    { name: 'Delantero objetivo (Target Forward)', abbr: 'DOB', desc: 'Fija centrales, disputa balones largos y descarga de cara.' }
+    { name: 'Delantero de ruptura izquierdo', abbr: 'DRI', desc: 'Cae hacia el canal izquierdo para estirar la defensa y atacar el espacio.' },
+    { name: 'Delantero de ruptura derecho', abbr: 'DRD', desc: 'Cae hacia el canal derecho para estirar la defensa y atacar el espacio.' },
+    { name: 'Falso 9', abbr: 'F9', desc: 'Retrocede a zonas intermedias para atraer centrales y generar superioridad interior.' },
+    { name: 'Delantero objetivo', abbr: 'DOB', desc: 'Fija centrales, disputa balones largos y descarga de cara.' }
   ]
 };
 
 // ===== ROLES SIN BALÓN (SP) =====
 const ROLES_OUT_OF_POSSESSION = {
   GK: [
-    { name: 'Portero (GK)', abbr: 'POR', desc: 'Defensa estándar de portería y salidas controladas.' },
-    { name: 'Portero cierre (SK)', abbr: 'PCI', desc: 'Adelanta su posición para cortar balones largos a la espalda defensiva.' },
-    { name: 'Portero de línea (LHGK)', abbr: 'PLI', desc: 'Permanece cerca de la línea de gol para responder en bloques bajos.' }
+    { name: 'Portero', abbr: 'POR', desc: 'Defensa estándar de portería y salidas controladas.' },
+    { name: 'Portero cierre', abbr: 'PCI', desc: 'Adelanta su posición para cortar balones largos a la espalda defensiva.' },
+    { name: 'Portero de línea', abbr: 'PLI', desc: 'Permanece cerca de la línea de gol para responder en bloques bajos.' }
   ],
   CB: [
-    { name: 'Defensa central (CB)', abbr: 'DFC', desc: 'Mantiene la alineación y defiende su zona con equilibrio.' },
-    { name: 'Central marcador / agresivo', abbr: 'CMA', desc: 'Salta de la línea para presionar y chocar con el rival que recibe.' },
+    { name: 'Defensa central', abbr: 'DFC', desc: 'Mantiene la alineación y defiende su zona con equilibrio.' },
+    { name: 'Central marcador', abbr: 'CMA', desc: 'Salta de la línea para presionar y chocar con el rival que recibe.' },
     { name: 'Central de cobertura', abbr: 'CC', desc: 'Retrocede unos metros para vigilar la espalda de centrales que saltan.' }
   ],
   DF_LAT: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : 'Derecha', opp = side === 'I' ? 'izquierdo' : 'derecho', band = side === 'I' ? 'izquierda' : 'derecha';
+    const opp = side === 'I' ? 'izquierdo' : 'derecho', band = side === 'I' ? 'izquierda' : 'derecha';
     return [
-      { name: `Lateral — ${dir}`, abbr: 'LAT', desc: `Defiende el sector ${opp} manteniendo la estructura defensiva.` },
-      { name: `Lateral de contención — ${dir}`, abbr: 'LCO', desc: `Prioriza conservar la posición en el costado ${opp} antes que saltar a presionar.` },
-      { name: `Lateral presionante — ${dir}`, abbr: 'LPR', desc: `Salta alto por la ${band} para encimar al portador o extremo rival.` },
-      { name: `Central de cobertura — ${dir}`, abbr: 'CC', desc: `En línea de 3, cierra hacia el sector ${opp} para cubrir la espalda.` },
-      { name: `Central marcador — ${dir}`, abbr: 'CMA', desc: `En línea de 3, salta agresivamente a presionar hacia el lado ${opp}.` },
-      { name: `Defensa central (CB) — ${dir}`, abbr: 'DFC', desc: `Mantiene la alineación y defiende su zona con equilibrio.` }
+      { name: 'Lateral', abbr: 'LAT', desc: `Defiende el sector ${opp} manteniendo la estructura defensiva.` },
+      { name: 'Lateral de contención', abbr: 'LCO', desc: `Prioriza conservar la posición en el costado ${opp} antes que saltar a presionar.` },
+      { name: 'Lateral presionante', abbr: 'LPR', desc: `Salta alto por la ${band} para encimar al portador o extremo rival.` },
+      { name: 'Central de cobertura', abbr: 'CC', desc: `En línea de 3, cierra hacia el sector ${opp} para cubrir la espalda.` },
+      { name: 'Central marcador', abbr: 'CMA', desc: `En línea de 3, salta agresivamente a presionar hacia el lado ${opp}.` },
+      { name: 'Defensa central', abbr: 'DFC', desc: 'Mantiene la alineación y defiende su zona con equilibrio.' }
     ];
   },
   WB: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : 'Derecha', band = side === 'I' ? 'izquierda' : 'derecha';
+    const band = side === 'I' ? 'izquierda' : 'derecha';
     return [
-      { name: `Carrilero de contención — ${dir}`, abbr: 'CCO', desc: `Repliega rápido a la línea defensiva ${band} en bloque medio o bajo.` },
-      { name: `Carrilero presionante — ${dir}`, abbr: 'CPR', desc: `Presiona arriba por la banda ${band} para dificultar la salida rival.` },
-      { name: `Lateral de contención — ${dir}`, abbr: 'LCO', desc: `Prioriza conservar la posición en el costado ${band}.` },
-      { name: `Lateral presionante — ${dir}`, abbr: 'LPR', desc: `Salta alto por la ${band} para encimar al portador rival.` }
+      { name: 'Carrilero de contención', abbr: 'CCO', desc: `Repliega rápido a la línea defensiva ${band} en bloque medio o bajo.` },
+      { name: 'Carrilero presionante', abbr: 'CPR', desc: `Presiona arriba por la banda ${band} para dificultar la salida rival.` },
+      { name: 'Lateral de contención', abbr: 'LCO', desc: `Prioriza conservar la posición en el costado ${band}.` },
+      { name: 'Lateral presionante', abbr: 'LPR', desc: `Salta alto por la ${band} para encimar al portador rival.` }
     ];
   },
   MID: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : side === 'D' ? 'Derecha' : 'Centro';
     const list = [
-      { name: `Mediocentro / Centrocampista (${dir})`, abbr: 'MC', desc: 'Cubre su carril y bascula de forma equilibrada.' },
-      { name: `Mediocentro de pantalla (Screening) (${dir})`, abbr: 'MCC', desc: 'Protege el frontal del área y corta líneas de pase sin salir de zona.' },
-      { name: `Mediocentro presionante (Pressing) (${dir})`, abbr: 'MCP', desc: 'Salta hacia adelante con intensidad para recuperar en presión alta.' },
-      { name: `Centrocampista interceptor (Stopping CM) (${dir})`, abbr: 'CIN', desc: 'Baja a la zona de pivote para frenar recepciones rivales entre líneas.' }
+      { name: 'Mediocentro', abbr: 'MC', desc: 'Cubre su carril y bascula de forma equilibrada.' },
+      { name: 'Mediocentro de pantalla', abbr: 'MCC', desc: 'Protege el frontal del área y corta líneas de pase sin salir de zona.' },
+      { name: 'Mediocentro presionante', abbr: 'MCP', desc: 'Salta hacia adelante con intensidad para recuperar en presión alta.' },
+      { name: 'Mediocentro interceptor', abbr: 'CIN', desc: 'Baja a la zona de pivote para frenar recepciones rivales entre líneas.' }
     ];
-    if (side === 'C') list.splice(3, 0, { name: 'Mediocentro que se incrusta (Dropping DM) (Centro)', abbr: 'MIC', desc: 'En bloque bajo se mete entre centrales para reforzar el área.' });
+    if (side === 'C') list.splice(3, 0, { name: 'Mediocentro de cierre', abbr: 'MIC', desc: 'En bloque bajo se mete entre centrales para reforzar el área.' });
     else {
       const adj = side === 'I' ? 'izquierdo' : 'derecho';
-      list.push({ name: `Medio de cobertura — ${dir}`, abbr: 'MCO', desc: `Bascula hacia el sector ${adj} para cubrir subidas del lateral ${adj}.` });
+      list.push({ name: 'Medio de cobertura', abbr: 'MCO', desc: `Bascula hacia el sector ${adj} para cubrir subidas del lateral ${adj}.` });
     }
     return list;
   },
   AM_W: (side) => {
-    const dir = side === 'I' ? 'Izquierda' : 'Derecha', band = side === 'I' ? 'izquierda' : 'derecha';
+    const band = side === 'I' ? 'izquierda' : 'derecha';
     return [
-      { name: `Extremo / MP de seguimiento — ${dir}`, abbr: 'EXM', desc: `Repliega por la banda ${band} para ayudar al lateral y cerrar líneas.` },
-      { name: `Extremo / MP estándar — ${dir}`, abbr: 'EXS', desc: `Mantiene altura media en la ${band} para presionar salida rival.` },
-      { name: `Desmarque abierto — ${dir}`, abbr: 'DAB', desc: `Se queda descolgado en banda ${band} al perder el balón para lanzar contras.` },
-      { name: `Desmarque interior — ${dir}`, abbr: 'DIN', desc: `Se mantiene arriba cerrándose hacia el carril central desde la ${band}.` }
+      { name: 'Extremo de seguimiento', abbr: 'EXM', desc: `Repliega por la banda ${band} para ayudar al lateral y cerrar líneas.` },
+      { name: 'Extremo posicional', abbr: 'EXS', desc: `Mantiene altura media en la ${band} para presionar salida rival.` },
+      { name: 'Desmarque abierto', abbr: 'DAB', desc: `Se queda descolgado en banda ${band} al perder el balón para lanzar contras.` },
+      { name: 'Desmarque interior', abbr: 'DIN', desc: `Se mantiene arriba cerrándose hacia el carril central desde la ${band}.` }
     ];
   },
   AM_C: [
-    { name: 'Desmarque central (AM) (Centro)', abbr: 'DCE', desc: 'Queda libre por el centro a espaldas de los medios rivales.' },
-    { name: 'Desmarque a bandas (AM) (Izq. / Der.)', abbr: 'DBA', desc: 'Se abre hacia los costados libres al robar para iniciar transiciones.' },
-    { name: 'Mediocentro presionante (Pressing)', abbr: 'MCP', desc: 'Acosa la salida rival entre líneas y presiona tras pérdida.' }
+    { name: 'Desmarque central', abbr: 'DCE', desc: 'Queda libre por el centro a espaldas de los medios rivales.' },
+    { name: 'Desmarque a bandas', abbr: 'DBA', desc: 'Se abre hacia los costados libres al robar para iniciar transiciones.' },
+    { name: 'Mediapunta presionante', abbr: 'MCP', desc: 'Acosa la salida rival entre líneas y presiona tras pérdida.' }
   ],
   ST: [
-    { name: 'Delantero centro (CF)', abbr: 'DLC', desc: 'Presión equilibrada sobre los centrales y salida rival.' },
-    { name: 'Delantero de seguimiento (Tracking CF)', abbr: 'DCM', desc: 'Acosa intensamente la salida rival y baja a tapar al pivote.' },
+    { name: 'Delantero centro', abbr: 'DLC', desc: 'Presión equilibrada sobre los centrales y salida rival.' },
+    { name: 'Delantero de seguimiento', abbr: 'DCM', desc: 'Acosa intensamente la salida rival y baja a tapar al pivote.' },
     { name: 'Referencia de contra central', abbr: 'RCC', desc: 'Permanece adelantado en el carril central buscando ganar la espalda.' },
-    { name: 'Referencia de contra — Izquierda', abbr: 'RCI', desc: 'En bloque bajo cae hacia el sector izquierdo para recibir al espacio.' },
-    { name: 'Referencia de contra — Derecha', abbr: 'RCD', desc: 'En bloque bajo cae hacia el sector derecho para recibir al espacio.' }
+    { name: 'Referencia de contra izquierda', abbr: 'RCI', desc: 'En bloque bajo cae hacia el sector izquierdo para recibir al espacio.' },
+    { name: 'Referencia de contra derecha', abbr: 'RCD', desc: 'En bloque bajo cae hacia el sector derecho para recibir al espacio.' }
   ]
 };
+
+const LEGACY_ROLE_NAME_MAP = {
+  'Portero (GK)': 'Portero',
+  'Portero con toque (BPGK)': 'Portero con toque',
+  'Portero práctico (NNGK)': 'Portero práctico',
+  'Portero cierre (SK)': 'Portero cierre',
+  'Portero de línea (LHGK)': 'Portero de línea',
+  'Defensa central (CB)': 'Defensa central',
+  'Central con toque (BPCB)': 'Central con toque',
+  'Central práctico (NNCB)': 'Central práctico',
+  'Central adelantado (ACB)': 'Central adelantado',
+  'Central marcador / agresivo': 'Central marcador',
+  'Medio cierre (Halfback) (Centro)': 'Medio cierre',
+  'Mediocentro que se incrusta (Dropping DM) (Centro)': 'Mediocentro de cierre',
+  'Mediapunta (AM) (Centro)': 'Mediapunta',
+  'Rol libre (Free Role) (Centro)': 'Rol libre',
+  'Delantero sorpresa (Shadow Striker)': 'Delantero sorpresa',
+  'Desmarque central (AM) (Centro)': 'Desmarque central',
+  'Desmarque a bandas (AM) (Izq. / Der.)': 'Desmarque a bandas',
+  'Delantero centro (CF)': 'Delantero centro',
+  'Ariete (Poacher)': 'Ariete',
+  'Delantero de ruptura — Izquierda': 'Delantero de ruptura izquierdo',
+  'Delantero de ruptura — Derecha': 'Delantero de ruptura derecho',
+  'Falso 9 (False 9)': 'Falso 9',
+  'Delantero objetivo (Target Forward)': 'Delantero objetivo',
+  'Delantero de seguimiento (Tracking CF)': 'Delantero de seguimiento',
+  'Referencia de contra — Izquierda': 'Referencia de contra izquierda',
+  'Referencia de contra — Derecha': 'Referencia de contra derecha'
+};
+
+function normalizeRoleName(roleName, posCode = '') {
+  if (!roleName || typeof roleName !== 'string') return roleName || '';
+  const trimmed = roleName.trim();
+  if (LEGACY_ROLE_NAME_MAP[trimmed]) return LEGACY_ROLE_NAME_MAP[trimmed];
+  if (trimmed === 'Mediocentro presionante (Pressing)' && posCode === 'MP_C') return 'Mediapunta presionante';
+  let cleaned = trimmed
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\s*[—–-]\s*(Izquierda|Derecha|Centro)\s*$/i, '')
+    .trim();
+  if (cleaned === 'Mediocentro / Centrocampista') return 'Mediocentro';
+  if (cleaned === 'Organizador de mediocampo') return 'Organizador';
+  if (cleaned === 'Centrocampista abierto') return 'Interior abierto';
+  if (cleaned === 'Centrocampista de pasillo') return 'Interior de pasillo';
+  if (cleaned === 'Centrocampista interceptor') return 'Mediocentro interceptor';
+  if (cleaned === 'Mediocentro que se incrusta') return 'Mediocentro de cierre';
+  if (cleaned === 'Extremo / MP de seguimiento') return 'Extremo de seguimiento';
+  if (cleaned === 'Extremo / MP estándar') return 'Extremo posicional';
+  if (cleaned === 'Central marcador / agresivo') return 'Central marcador';
+  return cleaned;
+}
 
 function getRolesForPos(posCode, mode) {
   const def = POSITIONS_CATALOG.find(p => p.code === posCode) || POSITIONS_CATALOG[8];
@@ -228,8 +270,9 @@ function getRolesForPos(posCode, mode) {
 function getPosObj(code) { return POSITIONS_CATALOG.find(p => p.code === code) || POSITIONS_CATALOG[8]; }
 
 function getRoleAbbr(posCode, roleName, mode) {
-  const found = getRolesForPos(posCode, mode).find(r => r.name === roleName);
-  return found ? found.abbr : roleName.slice(0, 3).toUpperCase();
+  const normalized = normalizeRoleName(roleName, posCode);
+  const found = getRolesForPos(posCode, mode).find(r => r.name === normalized);
+  return found ? found.abbr : normalized.slice(0, 3).toUpperCase();
 }
 
 function gridToPosCode(row, col) {
@@ -359,80 +402,198 @@ function renderMedIconOnlyHtml(p) {
   return `<span class="med-icon-tag ${m.cls}" title="${escapeHtml(tip)}">${m.svg}</span>`;
 }
 
+const NUTRITION_DAY_PRESETS = {
+  'Descanso': {
+    label: 'Descanso / Regeneración',
+    choGkg: 3.5, protGkg: 1.8, fatGkg: 1.0,
+    plate: { carb: 25, prot: 30, veg: 45 },
+    summary: 'Más verduras, frutas y proteína para reparar el músculo sin exceso calórico.',
+    preTip: 'Desayuno liviano con fruta, avena o pan integral + huevo o yogur.',
+    duringTip: 'Agua fresca a sorbos durante el día (sin bebidas azucaradas).',
+    postTip: 'Cena rica en proteína magra, verduras variadas y grasas saludables (palta/oliva).'
+  },
+  'Carga Baja/Media': {
+    label: 'Entreno Carga Baja / Media',
+    choGkg: 5.0, protGkg: 1.8, fatGkg: 1.0,
+    plate: { carb: 35, prot: 30, veg: 35 },
+    summary: 'Plato equilibrado: energía suficiente para entrenar bien y recuperar rápido.',
+    preTip: '2–3 h antes: arroz, pasta o pan con proteína liviana (pollo, atún o huevo) + fruta.',
+    duringTip: 'Agua en pausas; si entrenas más de 60 min, suma 1 fruta o isotónica.',
+    postTip: 'Dentro de 30–60 min: leche/yogur con fruta o sándwich con proteína.'
+  },
+  'Carga Alta': {
+    label: 'Entreno Carga Alta / Doble Turno',
+    choGkg: 6.5, protGkg: 2.0, fatGkg: 1.0,
+    plate: { carb: 50, prot: 25, veg: 25 },
+    summary: 'Medio plato de carbohidratos para llenar el tanque de energía y evitar fatiga.',
+    preTip: '2–3 h antes: plato fuerte de pasta, arroz o papa + proteína magra; 45 min antes: plátano.',
+    duringTip: 'Hidratación constante (500–750 ml/h) + bebida isotónica con electrolitos.',
+    postTip: 'Recuperación rápida (primeros 30 min): carbohidrato + proteína (ej. batido o arroz con pollo).'
+  },
+  'Pre-Partido (MD-1)': {
+    label: 'Pre-Partido (MD-1 · Carga de Glucógeno)',
+    choGkg: 7.0, protGkg: 1.8, fatGkg: 0.9,
+    plate: { carb: 55, prot: 25, veg: 20 },
+    summary: 'Llenar los depósitos de energía antes del partido, evitando frituras y salsas pesadas.',
+    preTip: 'Comidas basadas en arroz, fideos, papas o pan blanco/suave + proteína magra.',
+    duringTip: 'Tomar agua con regularidad durante todo el día hasta que la orina salga clara.',
+    postTip: 'Cena pre-partido fácil de digerir (pasta/arroz + pollo/pescado) y dormir bien.'
+  },
+  'Día de Partido (MD)': {
+    label: 'Día de Partido (MD)',
+    choGkg: 7.5, protGkg: 1.8, fatGkg: 0.8,
+    plate: { carb: 60, prot: 25, veg: 15 },
+    summary: 'Energía rápida y digestión liviana: cero frituras ni comidas nuevas antes de jugar.',
+    preTip: '3–4 h antes: carbohidratos simples/medios + poca fibra; 60 min antes: plátano o barra.',
+    duringTip: 'Agua e isotónica en calentamiento, entretiempo y pausas de hidratación.',
+    postTip: 'Primeros 30 min post-partido: reponer líquido + carbohidratos y proteína.'
+  },
+  'Post-Partido (MD+1)': {
+    label: 'Post-Partido (MD+1 · Recuperación)',
+    choGkg: 5.5, protGkg: 2.0, fatGkg: 1.0,
+    plate: { carb: 40, prot: 30, veg: 30 },
+    summary: 'Reconstruir fibras musculares, bajar inflamación y recuperar electrolitos.',
+    preTip: 'Desayuno completo con proteína, fruta rica en antioxidantes y carbohidratos.',
+    duringTip: 'Reponer líquidos y sales minerales durante la mañana y sesión regenerativa.',
+    postTip: 'Almuerzo y cena con proteína de calidad, frutos rojos/verduras y pescado o aceite de oliva.'
+  }
+};
+
+const PSYCHOLOGY_FOCUS_ROUTINES = [
+  'Respiración 4-7-8 (2 min antes de salir)',
+  'Visualización de 3 acciones positivas',
+  'Palabra clave de foco en cancha',
+  'Reset mental en 5 segundos tras un error',
+  'Rutina de descanso sin pantallas (45 min antes de dormir)'
+];
+
+function createDefaultTeamNutritionPlan() {
+  return {
+    dayType: 'Carga Baja/Media',
+    hydrationGoalL: 2.5,
+    preTip: NUTRITION_DAY_PRESETS['Carga Baja/Media'].preTip,
+    duringTip: NUTRITION_DAY_PRESETS['Carga Baja/Media'].duringTip,
+    postTip: NUTRITION_DAY_PRESETS['Carga Baja/Media'].postTip,
+    notes: ''
+  };
+}
+
+function getEffectiveNutritionPlan(p) {
+  if (!appState.teamNutritionPlan) appState.teamNutritionPlan = createDefaultTeamNutritionPlan();
+  const team = appState.teamNutritionPlan;
+  const pn = p?.nutrition || {};
+  const dayType = (pn.dayType && pn.dayType !== 'Auto' && NUTRITION_DAY_PRESETS[pn.dayType])
+    ? pn.dayType
+    : (NUTRITION_DAY_PRESETS[team.dayType] ? team.dayType : 'Carga Baja/Media');
+  const preset = NUTRITION_DAY_PRESETS[dayType] || NUTRITION_DAY_PRESETS['Carga Baja/Media'];
+  const weightKg = Number(p?.weight) || 70;
+  const hydrationGoalL = Number(pn.hydrationGoalL) > 0
+    ? Number(pn.hydrationGoalL)
+    : Number(team.hydrationGoalL) || Number(Math.max(2.0, Math.min(4.0, weightKg * 0.038)).toFixed(1));
+  return {
+    dayType,
+    preset,
+    hydrationGoalL,
+    electrolytes: pn.electrolytes || '500 ml isotónica en sesiones > 60 min',
+    preTip: team.preTip || preset.preTip,
+    duringTip: team.duringTip || preset.duringTip,
+    postTip: team.postTip || preset.postTip,
+    playerTip: pn.playerTip || team.notes || preset.summary,
+    choGrams: Math.round(preset.choGkg * weightKg),
+    protGrams: Math.round(preset.protGkg * weightKg),
+    fatGrams: Math.round(preset.fatGkg * weightKg)
+  };
+}
+
+function calcHydrationSweatMetrics(weightPre, weightPost) {
+  const pre = Number(weightPre) || 0;
+  const post = Number(weightPost) || 0;
+  if (pre <= 0 || post <= 0) return null;
+  const lossKg = Number(Math.max(0, pre - post).toFixed(2));
+  const sweatLossPct = Number(((lossKg / pre) * 100).toFixed(2));
+  const litersToReplace = Number((lossKg * 1.5).toFixed(2));
+  const status = sweatLossPct >= 2 ? 'Alerta' : sweatLossPct >= 1 ? 'Precaución' : 'Óptimo';
+  return { weightPre: pre, weightPost: post, lossKg, sweatLossPct, litersToReplace, status };
+}
+
+function calcBodyCompMetrics(weightKg, heightCm, fatPct, musclePct, sum6FoldsMm) {
+  const w = Number(weightKg) || 0;
+  const hM = (Number(heightCm) || 175) / 100;
+  const fat = Number(fatPct) || 0;
+  const musc = Number(musclePct) || 0;
+  const sum6 = Number(sum6FoldsMm) || 0;
+  if (w <= 0) return null;
+  const bmi = hM > 0 ? Number((w / (hM * hM)).toFixed(1)) : 0;
+  const fatKg = fat > 0 ? Number(((w * fat) / 100).toFixed(1)) : 0;
+  const leanKg = fat > 0 ? Number((w - fatKg).toFixed(1)) : 0;
+  const muscleKg = musc > 0 ? Number(((w * musc) / 100).toFixed(1)) : 0;
+  return { weightKg: w, fatPct: fat, musclePct: musc, sum6FoldsMm: sum6, bmi, fatKg, leanKg, muscleKg };
+}
+
 function ensurePlayerMedicalData(p) {
   if (!p) return;
   if (!p.clinicalStatus) {
-    if (p.id === 112) p.clinicalStatus = 'Lesión';
-    else if (p.id === 108) p.clinicalStatus = 'Sobrecarga';
-    else p.clinicalStatus = 'Óptimo';
+    p.clinicalStatus = 'Óptimo';
   }
   if (!p.injuryData) {
-    if (p.id === 112) {
-      p.injuryData = {
-        diagnosis: 'Esguince lateral tobillo derecho (Grado I)', severity: 'Leve',
-        startDate: '2026-12-06', daysOut: 11, returnDate: '2026-12-17',
-        notes: 'Sin impacto ni cambios de dirección bruscos. Trabajo progresivo en kinesiología.'
-      };
-      if (!p.availability || p.availability.status === 'Disponible') {
-        p.availability = { status: 'No disponible', reason: 'Lesión', until: '2026-12-17', note: p.injuryData.diagnosis };
-      }
-      if (p.medical) p.medical.status = 'Lesionado';
-    } else if (p.id === 108) {
-      p.injuryData = {
-        diagnosis: 'Sobrecarga en gemelo izquierdo', severity: 'Leve',
-        startDate: '2026-12-08', daysOut: 3, returnDate: '2026-12-11',
-        notes: 'Regular volumen en espacios reducidos.'
-      };
-      if (p.medical && p.medical.status === 'Apto') p.medical.status = 'Precaución';
-    } else {
-      p.injuryData = { diagnosis: '', severity: 'Leve', startDate: TODAY, daysOut: 0, returnDate: '', notes: '' };
-    }
+    p.injuryData = { diagnosis: '', severity: 'Leve', startDate: TODAY, daysOut: 0, returnDate: '', notes: '' };
   }
   if (!p.medicalAssessments) {
     p.medicalAssessments = { hooper: [], tqr: [], srpe: [], restq36: [] };
-    if (p.id === 108) {
-      p.medicalAssessments.hooper.push({ id: 'hp_108', date: TODAY, time: '09:00', sleep: 4, fatigue: 5, stress: 3, doms: 6, total: 18 });
-      p.medicalAssessments.srpe.push({ id: 'rp_108', date: '2026-12-08', time: '11:30', rpe: 8, minutes: 75, ua: 600 });
-    }
-    if (p.id === 111 || p.id === 101) {
-      p.medicalAssessments.hooper.push({ id: 'hp_' + p.id, date: TODAY, time: '09:00', sleep: 2, fatigue: 2, stress: 2, doms: 3, total: 9 });
-      p.medicalAssessments.tqr.push({ id: 'tq_' + p.id, date: TODAY, time: '08:50', score: 17 });
-      p.medicalAssessments.srpe.push({ id: 'rp_' + p.id, date: '2026-12-08', time: '11:30', rpe: 7, minutes: 70, ua: 490 });
-    }
   }
   if (!p.kinesioSessions) {
     p.kinesioSessions = [];
-    if (p.id === 112) {
-      p.kinesioSessions.push({
-        id: 'ks_112_1', date: TODAY, turn: 'Mañana (09:00)', phase: 'Movilidad y Control',
-        title: 'Control de edema, movilidad tibiotarsiana y propiocepción',
-        load: 'Baja', painPre: 4, painPost: 2, kinesiologist: 'Lic. Marcos Videla (Kinesiología)',
-        media: { type: 'none', url: '', label: '', fileName: '' },
-        activities: [
-          { type: 'Terapia Manual', exercise: 'Drenaje linfático y liberación gemelo/peroneos', description: 'Movilización articular suave sin dolor.', load: 'Baja', measureType: 'Tiempo', measureValue: '20 min' },
-          { type: 'Movilidad / Flexibilidad', exercise: 'Dorsiflexión activa de tobillo con banda', description: 'Rango controlado en cadena cerrada.', load: 'Baja', measureType: 'Repeticiones', measureValue: '3 x 12 reps' },
-          { type: 'Fortalecimiento / Excéntrico', exercise: 'Equilibrio monopodal en superficie estable', description: 'Estabilización de tobillo sin carga de impacto.', load: 'Baja', measureType: 'Tiempo', measureValue: '10 min' }
-        ],
-        notes: 'Buena tolerancia, sin inflamación posterior.'
-      });
+  }
+  if (!p.nutrition) {
+    const defWater = Number(Math.max(2.0, Math.min(4.0, (Number(p.weight) || 70) * 0.038)).toFixed(1));
+    p.nutrition = {
+      dayType: 'Auto',
+      hydrationGoalL: defWater,
+      electrolytes: '500 ml isotónica en sesiones > 60 min',
+      playerTip: '',
+      hydrationLogs: [],
+      supplements: [],
+      bodyCompLogs: []
+    };
+  } else {
+    if (!Array.isArray(p.nutrition.hydrationLogs)) p.nutrition.hydrationLogs = [];
+    if (!Array.isArray(p.nutrition.supplements)) p.nutrition.supplements = [];
+    if (!Array.isArray(p.nutrition.bodyCompLogs)) p.nutrition.bodyCompLogs = [];
+    if (!p.nutrition.dayType) p.nutrition.dayType = 'Auto';
+  }
+  if (!p.psychology) {
+    p.psychology = {
+      focusRoutine: PSYCHOLOGY_FOCUS_ROUTINES[0],
+      playerFocusTip: 'Respira profundo 3 veces antes de entrar a cancha y concéntrate en tu primera acción simple.',
+      mentalLogs: [],
+      rehabAdherence: { adherencePct: 100, mood: 'Motivado', weeklyGoal: '', lastUpdate: TODAY, notes: '' }
+    };
+  } else {
+    if (!Array.isArray(p.psychology.mentalLogs)) p.psychology.mentalLogs = [];
+    if (!p.psychology.rehabAdherence) {
+      p.psychology.rehabAdherence = { adherencePct: 100, mood: 'Motivado', weeklyGoal: '', lastUpdate: TODAY, notes: '' };
     }
   }
 }
 
+const MED_TEST_AUTO_PROTOCOL = {
+  hooper:  { frequency: 'Diario',    time: '~30 min pre-entreno',  startDate: '2026-12-01' },
+  tqr:     { frequency: 'Diario',    time: 'Antes 1ra sesión',     startDate: '2026-12-01' },
+  srpe:    { frequency: 'Diario',    time: '~20 min post-sesión',  startDate: '2026-12-01' },
+  restq36: { frequency: 'Quincenal', time: 'Control quincenal',    startDate: '2026-12-09' }
+};
+
 function createDefaultScheduledMedTests() {
   return [
-    { id: 'smt_hooper',  instrument: 'hooper',  frequency: 'Diario',    target: 'ALL', startDate: '2026-12-01', time: '~30 min pre-entreno' },
-    { id: 'smt_tqr',     instrument: 'tqr',     frequency: 'Diario',    target: 'ALL', startDate: '2026-12-01', time: 'Antes 1ra sesión' },
-    { id: 'smt_srpe',    instrument: 'srpe',    frequency: 'Diario',    target: 'ALL', startDate: '2026-12-01', time: '~20 min post-sesión' },
-    { id: 'smt_restq36', instrument: 'restq36', frequency: 'Quincenal', target: 'ALL', startDate: '2026-12-09', time: 'Control quincenal' }
+    { id: 'smt_hooper',  instrument: 'hooper',  frequency: MED_TEST_AUTO_PROTOCOL.hooper.frequency,  target: 'ALL', startDate: MED_TEST_AUTO_PROTOCOL.hooper.startDate,  time: MED_TEST_AUTO_PROTOCOL.hooper.time },
+    { id: 'smt_tqr',     instrument: 'tqr',     frequency: MED_TEST_AUTO_PROTOCOL.tqr.frequency,     target: 'ALL', startDate: MED_TEST_AUTO_PROTOCOL.tqr.startDate,     time: MED_TEST_AUTO_PROTOCOL.tqr.time },
+    { id: 'smt_srpe',    instrument: 'srpe',    frequency: MED_TEST_AUTO_PROTOCOL.srpe.frequency,    target: 'ALL', startDate: MED_TEST_AUTO_PROTOCOL.srpe.startDate,    time: MED_TEST_AUTO_PROTOCOL.srpe.time },
+    { id: 'smt_restq36', instrument: 'restq36', frequency: MED_TEST_AUTO_PROTOCOL.restq36.frequency, target: 'ALL', startDate: MED_TEST_AUTO_PROTOCOL.restq36.startDate, time: MED_TEST_AUTO_PROTOCOL.restq36.time }
   ];
 }
 
 function createDefaultScheduledPhysicalTests() {
-  return [
-    { id: 'spt_1', testName: 'Salto CMJ y Agilidad T-Test', frequency: 'Única vez', target: 'ALL', startDate: '2026-12-11', time: '09:30 • Cancha 1', evaluator: 'Sofía Vargas (Prep. Física)', notes: 'Evaluación neuromuscular previa al partido.' },
-    { id: 'spt_2', testName: 'Batería Física Completa (30m + Yo-Yo)', frequency: 'Mensual', target: 'ALL', startDate: '2026-12-15', time: '09:00 • Cancha Principal', evaluator: 'Sofía Vargas (Prep. Física)', notes: 'Control mensual de resistencia y velocidad.' }
-  ];
+  return [];
 }
 
 function isoDayDiff(fromIso, toIso) {
@@ -441,26 +602,78 @@ function isoDayDiff(fromIso, toIso) {
   return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
 }
 
+function addDaysIsoUtc(isoDate, deltaDays) {
+  const [y, m, d] = (isoDate || TODAY).split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
 function matchesScheduledFrequency(item, isoDate) {
   const diff = isoDayDiff(item.startDate, isoDate);
   if (diff < 0) return false;
   if (item.frequency === 'Diario') return true;
   if (item.frequency === 'Semanal') return diff % 7 === 0;
   if (item.frequency === 'Quincenal') return diff % 14 === 0;
-  if (item.frequency === 'Mensual') return Number(isoDate.split('-')[2]) === Number(item.startDate.split('-')[2]);
+  if (item.frequency === 'Mensual') {
+    const [y, m, d] = isoDate.split('-').map(Number);
+    const startDay = Number(item.startDate.split('-')[2]);
+    const lastDayOfMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return d === Math.min(startDay, lastDayOfMonth);
+  }
   return diff === 0;
 }
 
-function getScheduledTestsForDate(isoDate, playerId = null) {
-  return (appState.scheduledMedTests || []).filter(t => {
-    if (t.target !== 'ALL' && playerId && Number(t.target) !== Number(playerId)) return false;
-    return matchesScheduledFrequency(t, isoDate);
-  });
+function getNextScheduledDateForItem(item, fromIso = TODAY) {
+  if (!item || !item.startDate) return fromIso;
+  const start = item.startDate;
+  if (isoDayDiff(fromIso, start) >= 0) return start;
+  if (item.frequency === 'Diario') return fromIso;
+  if (item.frequency === 'Semanal' || item.frequency === 'Quincenal') {
+    const step = item.frequency === 'Semanal' ? 7 : 14;
+    const diff = isoDayDiff(start, fromIso);
+    const rem = diff % step;
+    return rem === 0 ? fromIso : addDaysIsoUtc(fromIso, step - rem);
+  }
+  if (item.frequency === 'Mensual') {
+    const startDay = Number(start.split('-')[2]);
+    let [y, m, d] = fromIso.split('-').map(Number);
+    let lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    let targetDay = Math.min(startDay, lastDay);
+    if (d <= targetDay) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+    }
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+    lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    targetDay = Math.min(startDay, lastDay);
+    return `${y}-${String(m).padStart(2, '0')}-${String(targetDay).padStart(2, '0')}`;
+  }
+  return start;
 }
 
-function getScheduledPhysicalTestsForDate(isoDate, playerId = null) {
+function getScheduledTestsForDate(isoDate, playerId = null) {
+  const all = appState.scheduledMedTests || [];
+  if (playerId) {
+    const indKeys = new Set(
+      all
+        .filter(t => t.target !== 'ALL' && Number(t.target) === Number(playerId))
+        .map(t => t.instrument)
+    );
+    return all.filter(t => {
+      const isForPlayer = t.target !== 'ALL' && Number(t.target) === Number(playerId);
+      const isTeam = t.target === 'ALL';
+      if (!isForPlayer && !isTeam) return false;
+      if (isTeam && indKeys.has(t.instrument)) return false;
+      return matchesScheduledFrequency(t, isoDate);
+    });
+  }
+  return all.filter(t => matchesScheduledFrequency(t, isoDate));
+}
+
+function getScheduledPhysicalTestsForDate(isoDate, playerId = null, groupOnly = false) {
   return (appState.scheduledPhysicalTests || []).filter(t => {
-    if (t.target !== 'ALL' && playerId && Number(t.target) !== Number(playerId)) return false;
+    if (groupOnly && t.target !== 'ALL') return false;
+    if (!groupOnly && t.target !== 'ALL' && playerId && Number(t.target) !== Number(playerId)) return false;
     return matchesScheduledFrequency(t, isoDate);
   });
 }
@@ -468,20 +681,539 @@ function getScheduledPhysicalTestsForDate(isoDate, playerId = null) {
 function hasPlayerAnsweredTestOnDate(p, instKey, isoDate) { return Boolean(p?.medicalAssessments?.[instKey]?.some(item => item.date === isoDate)); }
 function hasPlayerPhysicalTestOnDate(p, isoDate) { return Boolean(p?.physicalTests?.some(item => item.date === isoDate)); }
 
-function createDefaultGroupRecoverySessions() {
-  return [
-    {
-      id: 'kgrp_1', date: '2026-12-14', turn: 'Mañana (09:00)', phase: 'Recuperación Post-Partido',
-      title: 'Protocolo Colectivo de Regeneración Post-Partido',
-      load: 'Baja', painPre: 2, painPost: 1, kinesiologist: 'Lic. Marcos Videla (Kinesiología)',
-      media: { type: 'none', url: '', label: '', fileName: '' },
-      activities: [
-        { type: 'Movilidad / Flexibilidad', exercise: 'Movilidad articular global y liberación miofascial', description: 'Trabajo con foam roller en cadena posterior e isquios.', load: 'Baja', measureType: 'Tiempo', measureValue: '15 min' },
-        { type: 'Fisioterapia / Agentes', exercise: 'Inmersión en agua fría / Crioterapia grupal', description: 'Protocolo post esfuerzo competitivo (>60 min).', load: 'Baja', measureType: 'Tiempo', measureValue: '10 min' }
-      ],
-      notes: 'Obligatorio para titulares y jugadores con más de 45 minutos jugados.'
-    }
+const STAFF_ONLY_PHYSICAL_CATEGORIES = new Set(['wblt_ankle', 'hip_mobility', 'hamstring_ext', 'thoracic_mob']);
+
+function isStaffOnlyPhysicalTestName(testName = '') {
+  const proto = detectPhysicalProtocolFromName(testName);
+  return STAFF_ONLY_PHYSICAL_CATEGORIES.has(proto);
+}
+
+function isStaffOnlyPhysicalEntry(entry) {
+  if (!entry) return false;
+  if (entry.staffOnly) return true;
+  if (entry.category && STAFF_ONLY_PHYSICAL_CATEGORIES.has(entry.category)) return true;
+  if (entry.testName && isStaffOnlyPhysicalTestName(entry.testName)) return true;
+  return false;
+}
+
+const PHYSICAL_EVAL_PROTOCOLS = [
+  {
+    key: 'force_platform',
+    shortName: 'Plataformas (CMJ / DJ)',
+    name: 'Plataformas de Fuerza (ForceDecks / Hawkin Dynamics)',
+    group: 'Fuerza Explosiva',
+    staffOnly: false,
+    scheduleValue: 'Plataformas de Fuerza (CMJ / DJ)',
+    formulaDesc: 'Altura = (g·Tv²)/8 · RSI-mod = h/T_contr · RFD = ΔF/Δt · Asim = |I−D|/max(I,D)×100'
+  },
+  {
+    key: 'fv_sprint',
+    shortName: 'Perfil F-V (Sprints)',
+    name: 'Perfil Fuerza-Velocidad Horizontal (10 / 20 / 30m)',
+    group: 'Perfil F-V',
+    staffOnly: false,
+    scheduleValue: 'Perfil Fuerza-Velocidad Horizontal (Sprints 10/20/30m)',
+    formulaDesc: 'Morin-Samozino: x(t)=V0(t+τ·e^(-t/τ)−τ) · a0=V0/τ · F0=m·a0 · Pmax=(F0·V0)/4 · SFV=−F0rel/V0'
+  },
+  {
+    key: 'nordbord',
+    shortName: 'NordBord (Isquios)',
+    name: 'NordBord — Fuerza Excéntrica Isquiotibiales',
+    group: 'Prevención Lesiones',
+    staffOnly: false,
+    scheduleValue: 'NordBord (Isquiotibiales)',
+    formulaDesc: 'Prom = (I+D)/2 · Rel = F/m · Asim = |I−D|/max(I,D)×100 · Ref: >337–400 N y Asim <10–15%'
+  },
+  {
+    key: 'forceframe',
+    shortName: 'ForceFrame (Cadera)',
+    name: 'ForceFrame — Cadera Aductores/Abductores (45° / 60°)',
+    group: 'Prevención Lesiones',
+    staffOnly: false,
+    scheduleValue: 'ForceFrame (Aductores/Abductores 45°/60°)',
+    formulaDesc: 'Ratio Ad/Ab = Ad/Ab (ref ≥0.90) · Asim = |I−D|/max(I,D)×100 (<10–15%) · Rel = Ad/m'
+  },
+  {
+    key: 'wblt_ankle',
+    shortName: 'Tobillo (WBLT)',
+    name: 'Tobillo Dorsiflexión — Weight-Bearing Lunge Test (WBLT)',
+    group: 'Movilidad Clínica (Solo CT)',
+    staffOnly: true,
+    scheduleValue: 'Tobillo Dorsiflexión (WBLT)',
+    formulaDesc: 'Ref élite: 35°–45° o 10–14 cm (1 cm ≈ 3.6°) · Dif = |I−D| · Bandera roja: >1.5–2 cm o >4°'
+  },
+  {
+    key: 'hip_mobility',
+    shortName: 'Cadera (RI/RE · Thomas · BKFO)',
+    name: 'Cadera — Rotaciones RI/RE, Thomas Modificado y BKFO',
+    group: 'Movilidad Clínica (Solo CT)',
+    staffOnly: true,
+    scheduleValue: 'Cadera Clínica (RI/RE · Thomas · BKFO)',
+    formulaDesc: 'TROM = RI+RE (RI 30–40°, RE 40–50°, alerta RI <25–30°) · Thomas: muslo ≤0° y rodilla 80–90° · BKFO: |I−D| ≤1.5–2 cm'
+  },
+  {
+    key: 'hamstring_ext',
+    shortName: 'Isquios (AKE 90-90 · SLR)',
+    name: 'Complejo Isquiotibial — Extensibilidad AKE (90-90) y SLR',
+    group: 'Movilidad Clínica (Solo CT)',
+    staffOnly: true,
+    scheduleValue: 'Isquiotibiales Extensibilidad (AKE 90-90 / SLR)',
+    formulaDesc: 'AKE Ext = 180° − faltante (ref faltante <15–20° / 160–165°) · SLR ref 75°–85° · Dif = |I−D|'
+  },
+  {
+    key: 'thoracic_mob',
+    shortName: 'Torácica (Lumbar Locked)',
+    name: 'Movilidad Torácica y Lumbar — Lumbar Locked Rotation (T1–T2)',
+    group: 'Movilidad Clínica (Solo CT)',
+    staffOnly: true,
+    scheduleValue: 'Movilidad Torácica (Lumbar Locked Rotation)',
+    formulaDesc: 'Ref: 45°–50° por lado · Prom = (I+D)/2 · Simetría Dif = |I−D| < 5°'
+  },
+  {
+    key: 'standard',
+    shortName: 'Pruebas Físicas',
+    name: 'Velocidad 30m · Test Yo-Yo · Salto Vertical (CMJ) · Agilidad (T-Test) · % Grasa',
+    group: 'Pruebas Físicas',
+    staffOnly: false,
+    scheduleValue: 'Velocidad 30m',
+    formulaDesc: '30m (≤4.05s Exc · ≤4.30s Bueno) · Yo-Yo (≥19 Exc · ≥16 Bueno) · CMJ (≥40cm Exc · ≥34cm Bueno) · T-Test (≤9.6s Exc · ≤10.4s Bueno) · % Grasa (8–12% Óptimo)'
+  }
+];
+
+function detectPhysicalProtocolFromName(testName = '') {
+  const n = String(testName || '').toLowerCase();
+  if (n.includes('plataforma') || n.includes('forcedeck') || n.includes('hawkin') || n.includes('drop jump') || n.includes('cmj / dj')) return 'force_platform';
+  if (n.includes('fuerza-velocidad') || n.includes('f-v') || n.includes('1080') || n.includes('stalker') || n.includes('10/20/30')) return 'fv_sprint';
+  if (n.includes('nordbord') || n.includes('nórdico') || n.includes('nordico') || n.includes('isquio excéntric')) return 'nordbord';
+  if (n.includes('forceframe') || n.includes('aductor') || n.includes('abductor') || n.includes('45°/60°')) return 'forceframe';
+  if (n.includes('wblt') || n.includes('tobillo') || n.includes('dorsiflex') || n.includes('estocada')) return 'wblt_ankle';
+  if (n.includes('thomas') || n.includes('bkfo') || n.includes('fall out') || n.includes('ri/re') || n.includes('cadera clínica') || n.includes('rotación interna')) return 'hip_mobility';
+  if (n.includes('ake') || n.includes('90-90') || n.includes('slr') || n.includes('extensibilidad') || n.includes('pierna recta')) return 'hamstring_ext';
+  if (n.includes('torácic') || n.includes('toracic') || n.includes('lumbar locked') || n.includes('t1-t2')) return 'thoracic_mob';
+  return 'standard';
+}
+
+function detectStandardFieldFocusFromName(testName = '') {
+  const n = String(testName || '').toLowerCase();
+  if (n.includes('30m') || n.includes('velocidad')) return 'testSprint';
+  if (n.includes('yo-yo') || n.includes('yoyo') || n.includes('resistencia')) return 'testYoyo';
+  if (n.includes('cmj') || n.includes('salto')) return 'testCmj';
+  if (n.includes('t-test') || n.includes('agilidad')) return 'testAgility';
+  if (n.includes('grasa') || n.includes('antropometr')) return 'testFat';
+  return '';
+}
+
+function calcBilateralAsymmetry(leftVal, rightVal) {
+  const l = Number(leftVal) || 0, r = Number(rightVal) || 0;
+  if (l <= 0 || r <= 0) return null;
+  const maxV = Math.max(l, r);
+  const pct = Number(((Math.abs(l - r) / maxV) * 100).toFixed(1));
+  const dom = Math.abs(l - r) < 0.01 ? 'Igual' : (l > r ? 'Izq' : 'Der');
+  const tone = pct > 15 ? 'danger' : pct >= 10 ? 'warn' : 'ok';
+  return { pct, dom, tone };
+}
+
+function calcForcePlatformMetrics(inp = {}) {
+  const g = 9.81;
+  let cmjFlightS = Number(inp.cmjFlightS) || 0;
+  let cmjHeightCm = Number(inp.cmjHeightCm) || 0;
+  if (cmjFlightS > 0 && cmjHeightCm <= 0) {
+    cmjHeightCm = Number((((g * cmjFlightS * cmjFlightS) / 8) * 100).toFixed(1));
+  } else if (cmjHeightCm > 0 && cmjFlightS <= 0) {
+    cmjFlightS = Number(Math.sqrt((8 * (cmjHeightCm / 100)) / g).toFixed(3));
+  }
+  const cmjContrTimeS = Number(inp.cmjContrTimeS) || 0;
+  const rsiMod = (cmjHeightCm > 0 && cmjContrTimeS > 0) ? Number(((cmjHeightCm / 100) / cmjContrTimeS).toFixed(2)) : 0;
+
+  const rfdDeltaF = Number(inp.rfdDeltaF) || 0;
+  const rfdDeltaMs = Number(inp.rfdDeltaMs) || 0;
+  const rfdDirect = Number(inp.rfdDirect) || 0;
+  const rfdNs = rfdDirect > 0 ? Math.round(rfdDirect) : (rfdDeltaF > 0 && rfdDeltaMs > 0 ? Math.round(rfdDeltaF / (rfdDeltaMs / 1000)) : 0);
+
+  const excLeftN = Number(inp.excLeftN) || 0, excRightN = Number(inp.excRightN) || 0;
+  const concLeftN = Number(inp.concLeftN) || 0, concRightN = Number(inp.concRightN) || 0;
+  const excAsym = calcBilateralAsymmetry(excLeftN, excRightN);
+  const concAsym = calcBilateralAsymmetry(concLeftN, concRightN);
+
+  const djDropCm = Number(inp.djDropCm) || 0;
+  const djContactS = Number(inp.djContactS) || 0;
+  let djFlightS = Number(inp.djFlightS) || 0;
+  let djHeightCm = Number(inp.djHeightCm) || 0;
+  if (djFlightS > 0 && djHeightCm <= 0) {
+    djHeightCm = Number((((g * djFlightS * djFlightS) / 8) * 100).toFixed(1));
+  } else if (djHeightCm > 0 && djFlightS <= 0) {
+    djFlightS = Number(Math.sqrt((8 * (djHeightCm / 100)) / g).toFixed(3));
+  }
+  const djRsi = (djHeightCm > 0 && djContactS > 0) ? Number(((djHeightCm / 100) / djContactS).toFixed(2)) : 0;
+  const djRsiRatio = (djFlightS > 0 && djContactS > 0) ? Number((djFlightS / djContactS).toFixed(2)) : 0;
+
+  const maxAsym = Math.max(excAsym ? excAsym.pct : 0, concAsym ? concAsym.pct : 0);
+  const status = maxAsym > 15 ? 'Alerta' : maxAsym >= 10 ? 'Precaución' : 'Óptimo';
+
+  return {
+    cmjFlightS, cmjHeightCm, cmjContrTimeS, rsiMod,
+    rfdDeltaF, rfdDeltaMs, rfdNs,
+    excLeftN, excRightN, excAsymPct: excAsym ? excAsym.pct : 0, excDom: excAsym ? excAsym.dom : '',
+    concLeftN, concRightN, concAsymPct: concAsym ? concAsym.pct : 0, concDom: concAsym ? concAsym.dom : '',
+    djDropCm, djContactS, djFlightS, djHeightCm, djRsi, djRsiRatio, status
+  };
+}
+
+function calcFvSprintMetrics(inp = {}) {
+  const massKg = Number(inp.massKg) || 75;
+  const heightCm = Number(inp.heightCm) || 178;
+  const t10 = Number(inp.t10) || 0;
+  const t20 = Number(inp.t20) || 0;
+  const t30 = Number(inp.t30) || 0;
+  const vmaxDirect = Number(inp.vmaxDirect) || 0;
+
+  if (t10 <= 0 || t20 <= t10 || t30 <= t20) {
+    return null;
+  }
+
+  const v010 = Number((10 / t10).toFixed(2));
+  const v1020 = Number((10 / (t20 - t10)).toFixed(2));
+  const v2030 = Number((10 / (t30 - t20)).toFixed(2));
+
+  // Corrección de inicio de fotocélulas/radar (Samozino et al., 2016: +0.30 s desde primera producción de fuerza)
+  const tShift = t10 < 2.0 ? 0.30 : 0;
+  const pts = [
+    { t: t10 + tShift, d: 10 },
+    { t: t20 + tShift, d: 20 },
+    { t: t30 + tShift, d: 30 }
   ];
+  const evalTau = (tau) => {
+    let num = 0, den = 0;
+    const fs = pts.map(pt => pt.t + tau * Math.exp(-pt.t / tau) - tau);
+    if (vmaxDirect > 0) {
+      let err = 0;
+      pts.forEach((pt, idx) => { const pred = vmaxDirect * fs[idx]; err += (pred - pt.d) * (pred - pt.d); });
+      return { v0: vmaxDirect, err };
+    }
+    pts.forEach((pt, idx) => { num += fs[idx] * pt.d; den += fs[idx] * fs[idx]; });
+    const v0 = den > 0 ? num / den : 9.0;
+    let err = 0;
+    pts.forEach((pt, idx) => { const pred = v0 * fs[idx]; err += (pred - pt.d) * (pred - pt.d); });
+    return { v0, err };
+  };
+
+  let bestTau = 1.20, bestRes = evalTau(1.20);
+  for (let tau = 0.65; tau <= 2.40; tau += 0.02) {
+    const r = evalTau(tau);
+    if (r.err < bestRes.err && r.v0 >= 6.0 && r.v0 <= 12.5) { bestRes = r; bestTau = tau; }
+  }
+  const low = Math.max(0.60, bestTau - 0.03), high = Math.min(2.45, bestTau + 0.03);
+  for (let tau = low; tau <= high; tau += 0.002) {
+    const r = evalTau(tau);
+    if (r.err < bestRes.err && r.v0 >= 6.0 && r.v0 <= 12.5) { bestRes = r; bestTau = tau; }
+  }
+
+  const v0 = Number(bestRes.v0.toFixed(2));
+  const tau = Number(bestTau.toFixed(2));
+  const a0 = Number((v0 / tau).toFixed(2));
+  const f0Rel = a0;
+  const f0N = Math.round(massKg * f0Rel);
+  const pmaxRel = Number(((f0Rel * v0) / 4).toFixed(2));
+  const pmaxW = Math.round((f0N * v0) / 4);
+  const sfv = Number((-f0Rel / v0).toFixed(2));
+  const optSfv = 0.88; // Referencia fútbol élite (Morin & Samozino)
+  const fvImbPct = Math.round((Math.abs(sfv) / optSfv) * 100);
+
+  let deficit = 'Equilibrado';
+  let recommendation = 'Perfil F-V balanceado: mantener trabajo mixto de aceleración y velocidad máxima.';
+  if (fvImbPct < 90 || (f0Rel < 7.2 && v0 >= 8.9)) {
+    deficit = 'Déficit de Fuerza';
+    recommendation = 'Priorizar fuerza horizontal inicial (0–15 m), salidas con carga/trineo pesado y empuje.';
+  } else if (fvImbPct > 110 || (v0 < 8.5 && f0Rel >= 8.2)) {
+    deficit = 'Déficit de Velocidad';
+    recommendation = 'Priorizar velocidad máxima lanzada (20–40 m), sprints asistidos y frecuencia de zancada.';
+  }
+
+  return {
+    massKg, heightCm, t10, t20, t30,
+    v010, v1020, v2030, v0, tau, a0,
+    f0N, f0Rel, pmaxW, pmaxRel, sfv, fvImbPct,
+    deficit, recommendation
+  };
+}
+
+function calcNordBordMetrics(inp = {}) {
+  const massKg = Number(inp.massKg) || 75;
+  const leftN = Number(inp.leftN) || 0;
+  const rightN = Number(inp.rightN) || 0;
+  if (leftN <= 0 && rightN <= 0) return null;
+  const avgN = Math.round(leftN > 0 && rightN > 0 ? (leftN + rightN) / 2 : Math.max(leftN, rightN));
+  const minN = (leftN > 0 && rightN > 0) ? Math.min(leftN, rightN) : avgN;
+  const relLeft = massKg > 0 && leftN > 0 ? Number((leftN / massKg).toFixed(2)) : 0;
+  const relRight = massKg > 0 && rightN > 0 ? Number((rightN / massKg).toFixed(2)) : 0;
+  const relAvg = massKg > 0 ? Number((avgN / massKg).toFixed(2)) : 0;
+  const asym = calcBilateralAsymmetry(leftN, rightN);
+  const asymPct = asym ? asym.pct : 0;
+  const domSide = asym ? asym.dom : '';
+
+  let status = 'Óptimo';
+  let interpretation = 'Valores protectores adecuados (>337–400 N según peso corporal y asimetría <10%).';
+  if (asymPct > 15 || minN < 337 || (relAvg > 0 && relAvg < 4.0)) {
+    status = 'Alerta';
+    interpretation = minN < 337 && asymPct > 15
+      ? 'Riesgo elevado: fuerza bajo umbral (<337 N) y asimetría >15%.'
+      : minN < 337
+        ? 'Fuerza excéntrica por debajo del umbral protector (<337 N).'
+        : 'Asimetría bilateral crítica (>15%): priorizar corrección unilateral.';
+  } else if (asymPct >= 10 || (minN < 400 && relAvg < 4.8)) {
+    status = 'Precaución';
+    interpretation = asymPct >= 10
+      ? 'Asimetría en zona de vigilancia (10–15%): reforzar pierna débil.'
+      : 'En rango base (337–399 N): objetivo progresar hacia ≥400 N o ≥4.8 N/kg.';
+  }
+
+  return { massKg, leftN, rightN, avgN, minN, relLeft, relRight, relAvg, asymPct, domSide, status, interpretation };
+}
+
+function calcForceFrameAngle(adL, adR, abL, abR, massKg) {
+  const aL = Number(adL) || 0, aR = Number(adR) || 0, bL = Number(abL) || 0, bR = Number(abR) || 0;
+  if (aL <= 0 && aR <= 0 && bL <= 0 && bR <= 0) return null;
+  const adAsym = calcBilateralAsymmetry(aL, aR);
+  const abAsym = calcBilateralAsymmetry(bL, bR);
+  const ratioL = (aL > 0 && bL > 0) ? Number((aL / bL).toFixed(2)) : 0;
+  const ratioR = (aR > 0 && bR > 0) ? Number((aR / bR).toFixed(2)) : 0;
+  const ratioAvg = ((aL + aR) > 0 && (bL + bR) > 0) ? Number(((aL + aR) / (bL + bR)).toFixed(2)) : 0;
+  const adAvg = Math.round(aL > 0 && aR > 0 ? (aL + aR) / 2 : Math.max(aL, aR));
+  const abAvg = Math.round(bL > 0 && bR > 0 ? (bL + bR) / 2 : Math.max(bL, bR));
+  const adRel = massKg > 0 && adAvg > 0 ? Number((adAvg / massKg).toFixed(2)) : 0;
+  const maxAsym = Math.max(adAsym ? adAsym.pct : 0, abAsym ? abAsym.pct : 0);
+
+  let status = 'Óptimo';
+  if ((ratioAvg > 0 && ratioAvg < 0.80) || maxAsym > 15) status = 'Alerta';
+  else if ((ratioAvg > 0 && ratioAvg < 0.90) || maxAsym >= 10) status = 'Precaución';
+
+  return {
+    adL: aL, adR: aR, abL: bL, abR: bR, adAvg, abAvg, adRel,
+    adAsymPct: adAsym ? adAsym.pct : 0, adDom: adAsym ? adAsym.dom : '',
+    abAsymPct: abAsym ? abAsym.pct : 0, abDom: abAsym ? abAsym.dom : '',
+    ratioL, ratioR, ratioAvg, status
+  };
+}
+
+function calcForceFrameMetrics(inp = {}) {
+  const massKg = Number(inp.massKg) || 75;
+  const deg45 = calcForceFrameAngle(inp.ad45L, inp.ad45R, inp.ab45L, inp.ab45R, massKg);
+  const deg60 = calcForceFrameAngle(inp.ad60L, inp.ad60R, inp.ab60L, inp.ab60R, massKg);
+  if (!deg45 && !deg60) return null;
+  const rank = { 'Óptimo': 0, 'Precaución': 1, 'Alerta': 2 };
+  const s45 = deg45 ? deg45.status : 'Óptimo';
+  const s60 = deg60 ? deg60.status : 'Óptimo';
+  const status = rank[s45] >= rank[s60] ? s45 : s60;
+  const interpretation = status === 'Alerta'
+    ? 'Riesgo inguinal / pubalgia: ratio Ad/Ab <0.80 o asimetría >15%.'
+    : status === 'Precaución'
+      ? 'Zona de prevención: fortalecer aductores/estabilidad de cadera (objetivo ratio ≥0.90, asim <10%).'
+      : 'Balance de cadera óptimo (ratio Ad/Ab ≥0.90 y asimetría <10%).';
+  return { massKg, deg45, deg60, status, interpretation };
+}
+
+function calcWbltAnkleMetrics(inp = {}) {
+  let cmL = Number(inp.cmL) || 0, cmR = Number(inp.cmR) || 0;
+  let degL = Number(inp.degL) || 0, degR = Number(inp.degR) || 0;
+  if (cmL <= 0 && cmR <= 0 && degL <= 0 && degR <= 0) return null;
+
+  // Conversión orientativa clínica WBLT (Konor et al.: 1 cm ≈ 3.6°) si se midió solo una unidad
+  let estDeg = false, estCm = false;
+  if (degL <= 0 && cmL > 0) { degL = Number((cmL * 3.6).toFixed(1)); estDeg = true; }
+  if (degR <= 0 && cmR > 0) { degR = Number((cmR * 3.6).toFixed(1)); estDeg = true; }
+  if (cmL <= 0 && degL > 0) { cmL = Number((degL / 3.6).toFixed(1)); estCm = true; }
+  if (cmR <= 0 && degR > 0) { cmR = Number((degR / 3.6).toFixed(1)); estCm = true; }
+
+  const diffCm = (cmL > 0 && cmR > 0) ? Number(Math.abs(cmL - cmR).toFixed(1)) : 0;
+  const diffDeg = (degL > 0 && degR > 0) ? Number(Math.abs(degL - degR).toFixed(1)) : 0;
+  const minCm = (cmL > 0 && cmR > 0) ? Math.min(cmL, cmR) : Math.max(cmL, cmR);
+  const minDeg = (degL > 0 && degR > 0) ? Math.min(degL, degR) : Math.max(degL, degR);
+  const weakSide = (degL > 0 && degR > 0 && Math.abs(degL - degR) >= 0.5) ? (degL < degR ? 'Izq' : 'Der') : '';
+
+  let status = 'Óptimo';
+  let interpretation = 'Dorsiflexión de élite (35°–45° / 10–14 cm) y simetría segura (≤1.5 cm / ≤4°).';
+  if (diffCm > 1.5 || diffDeg > 4 || (minDeg > 0 && minDeg < 35) || (minCm > 0 && minCm < 10)) {
+    status = 'Alerta';
+    const reasons = [];
+    if (diffCm > 1.5 || diffDeg > 4) reasons.push(`asimetría crítica (${diffCm} cm / ${diffDeg}°${weakSide ? ', menor en ' + weakSide : ''})`);
+    if (minDeg < 35 || minCm < 10) reasons.push(`restricción de dorsiflexión (${minDeg}° / ${minCm} cm)`);
+    interpretation = `Bandera roja WBLT: ${reasons.join(' y ')} — riesgo de valgo dinámico, LCA, sóleo y Aquiles.`;
+  } else if (diffCm >= 1.2 || diffDeg >= 3 || minDeg < 37) {
+    status = 'Precaución';
+    interpretation = 'En límite inferior de rango élite: mantener trabajo de movilidad talocrural y sóleo.';
+  }
+
+  return { cmL, cmR, degL, degR, diffCm, diffDeg, minCm, minDeg, weakSide, estDeg, estCm, status, interpretation };
+}
+
+function calcHipMobilityMetrics(inp = {}) {
+  const riL = Number(inp.riL) || 0, riR = Number(inp.riR) || 0;
+  const reL = Number(inp.reL) || 0, reR = Number(inp.reR) || 0;
+  const psoasLStr = inp.psoasL, psoasRStr = inp.psoasR;
+  const hasPsoasL = psoasLStr !== '' && psoasLStr !== null && psoasLStr !== undefined && !isNaN(Number(psoasLStr));
+  const hasPsoasR = psoasRStr !== '' && psoasRStr !== null && psoasRStr !== undefined && !isNaN(Number(psoasRStr));
+  const psoasL = hasPsoasL ? Number(psoasLStr) : null;
+  const psoasR = hasPsoasR ? Number(psoasRStr) : null;
+  const rfL = Number(inp.rfL) || 0, rfR = Number(inp.rfR) || 0;
+  const bkfoL = Number(inp.bkfoL) || 0, bkfoR = Number(inp.bkfoR) || 0;
+
+  const hasRot = riL > 0 || riR > 0 || reL > 0 || reR > 0;
+  const hasThomas = hasPsoasL || hasPsoasR || rfL > 0 || rfR > 0;
+  const hasBkfo = bkfoL > 0 || bkfoR > 0;
+  if (!hasRot && !hasThomas && !hasBkfo) return null;
+
+  const rank = { 'Óptimo': 0, 'Precaución': 1, 'Alerta': 2 };
+  let worst = 'Óptimo';
+  const flags = [];
+  const bump = (st, msg) => { if (rank[st] > rank[worst]) worst = st; if (msg) flags.push(msg); };
+
+  let rot = null;
+  if (hasRot) {
+    const tromL = (riL > 0 && reL > 0) ? Number((riL + reL).toFixed(1)) : 0;
+    const tromR = (riR > 0 && reR > 0) ? Number((riR + reR).toFixed(1)) : 0;
+    const riDiff = (riL > 0 && riR > 0) ? Number(Math.abs(riL - riR).toFixed(1)) : 0;
+    const reDiff = (reL > 0 && reR > 0) ? Number(Math.abs(reL - reR).toFixed(1)) : 0;
+    const tromDiff = (tromL > 0 && tromR > 0) ? Number(Math.abs(tromL - tromR).toFixed(1)) : 0;
+    const minRi = (riL > 0 && riR > 0) ? Math.min(riL, riR) : Math.max(riL, riR);
+    const minRe = (reL > 0 && reR > 0) ? Math.min(reL, reR) : Math.max(reL, reR);
+    let rSt = 'Óptimo';
+    if ((minRi > 0 && minRi < 25) || riDiff > 8 || tromDiff > 10) {
+      rSt = 'Alerta';
+      bump('Alerta', minRi < 25 ? `RI baja (${minRi}° < 25°: riesgo pubalgia/FAI)` : `asimetría rotacional (ΔRI ${riDiff}° / ΔTROM ${tromDiff}°)`);
+    } else if ((minRi > 0 && minRi < 30) || (minRe > 0 && minRe < 40) || riDiff > 5) {
+      rSt = 'Precaución';
+      bump('Precaución', `RI/RE en límite (RI mín ${minRi}°, RE mín ${minRe}°)`);
+    }
+    rot = { riL, riR, reL, reR, tromL, tromR, riDiff, reDiff, tromDiff, status: rSt };
+  }
+
+  let thomas = null;
+  if (hasThomas) {
+    const maxPsoas = Math.max(hasPsoasL ? psoasL : -99, hasPsoasR ? psoasR : -99);
+    const minRf = (rfL > 0 && rfR > 0) ? Math.min(rfL, rfR) : Math.max(rfL, rfR);
+    let tSt = 'Óptimo';
+    if ((maxPsoas > 5) || (minRf > 0 && minRf < 70)) {
+      tSt = 'Alerta';
+      bump('Alerta', `Thomas positivo (${maxPsoas > 5 ? `psoas +${maxPsoas}°` : ''}${maxPsoas > 5 && minRf > 0 && minRf < 70 ? ', ' : ''}${minRf > 0 && minRf < 70 ? `recto fem. ${minRf}°` : ''})`);
+    } else if ((maxPsoas > 0) || (minRf > 0 && minRf < 80)) {
+      tSt = 'Precaución';
+      bump('Precaución', `acortamiento leve flexores cadera`);
+    }
+    thomas = { psoasL, psoasR, rfL, rfR, status: tSt };
+  }
+
+  let bkfo = null;
+  if (hasBkfo) {
+    const diffCm = (bkfoL > 0 && bkfoR > 0) ? Number(Math.abs(bkfoL - bkfoR).toFixed(1)) : 0;
+    const maxCm = Math.max(bkfoL, bkfoR);
+    let bSt = 'Óptimo';
+    if (diffCm > 2.0 || maxCm > 16) {
+      bSt = 'Alerta';
+      bump('Alerta', `BKFO restringido/asimétrico (máx ${maxCm} cm, Δ ${diffCm} cm)`);
+    } else if (diffCm > 1.5 || maxCm > 14) {
+      bSt = 'Precaución';
+      bump('Precaución', `BKFO en seguimiento (${maxCm} cm, Δ ${diffCm} cm)`);
+    }
+    bkfo = { leftCm: bkfoL, rightCm: bkfoR, diffCm, status: bSt };
+  }
+
+  const interpretation = flags.length
+    ? `Hallazgos cadera: ${flags.join(' • ')}.`
+    : 'Movilidad de cadera óptima (RI 30–40°, RE 40–50°, Thomas negativo y BKFO simétrico).';
+
+  return { rot, thomas, bkfo, status: worst, interpretation };
+}
+
+function calcHamstringExtMetrics(inp = {}) {
+  const akeL = (inp.akeL !== '' && inp.akeL !== null && inp.akeL !== undefined && !isNaN(Number(inp.akeL))) ? Number(inp.akeL) : null;
+  const akeR = (inp.akeR !== '' && inp.akeR !== null && inp.akeR !== undefined && !isNaN(Number(inp.akeR))) ? Number(inp.akeR) : null;
+  const slrL = Number(inp.slrL) || 0;
+  const slrR = Number(inp.slrR) || 0;
+  const hasAke = akeL !== null || akeR !== null;
+  const hasSlr = slrL > 0 || slrR > 0;
+  if (!hasAke && !hasSlr) return null;
+
+  const rank = { 'Óptimo': 0, 'Precaución': 1, 'Alerta': 2 };
+  let worst = 'Óptimo';
+  const flags = [];
+  const bump = (st, msg) => { if (rank[st] > rank[worst]) worst = st; if (msg) flags.push(msg); };
+
+  let ake = null;
+  if (hasAke) {
+    const extL = akeL !== null ? Number((180 - akeL).toFixed(1)) : 0;
+    const extR = akeR !== null ? Number((180 - akeR).toFixed(1)) : 0;
+    const diff = (akeL !== null && akeR !== null) ? Number(Math.abs(akeL - akeR).toFixed(1)) : 0;
+    const maxDeficit = Math.max(akeL !== null ? akeL : 0, akeR !== null ? akeR : 0);
+    let st = 'Óptimo';
+    if (maxDeficit > 25 || diff > 10) {
+      st = 'Alerta';
+      bump('Alerta', `AKE restringido/asimétrico (faltante máx ${maxDeficit}°, Δ ${diff}°)`);
+    } else if (maxDeficit > 20 || diff > 5) {
+      st = 'Precaución';
+      bump('Precaución', `AKE fuera de rango élite (<15–20° faltante; actual máx ${maxDeficit}°)`);
+    }
+    ake = { deficitL: akeL, deficitR: akeR, extL, extR, diff, status: st };
+  }
+
+  let slr = null;
+  if (hasSlr) {
+    const diff = (slrL > 0 && slrR > 0) ? Number(Math.abs(slrL - slrR).toFixed(1)) : 0;
+    const minSlr = (slrL > 0 && slrR > 0) ? Math.min(slrL, slrR) : Math.max(slrL, slrR);
+    let st = 'Óptimo';
+    if (minSlr < 70 || diff > 10) {
+      st = 'Alerta';
+      bump('Alerta', `SLR bajo o asimétrico (mín ${minSlr}°, Δ ${diff}°)`);
+    } else if (minSlr < 75 || diff > 5) {
+      st = 'Precaución';
+      bump('Precaución', `SLR en límite (ref 75°–85°; actual mín ${minSlr}°)`);
+    }
+    slr = { leftDeg: slrL, rightDeg: slrR, diff, status: st };
+  }
+
+  const interpretation = flags.length
+    ? `Complejo isquiotibial: ${flags.join(' • ')}.`
+    : 'Extensibilidad isquiotibial funcional óptima (AKE faltante ≤20° / 160–165°+ y SLR 75°–85° sin asimetrías).';
+
+  return { ake, slr, status: worst, interpretation };
+}
+
+function calcThoracicMobMetrics(inp = {}) {
+  const leftDeg = Number(inp.leftDeg) || 0;
+  const rightDeg = Number(inp.rightDeg) || 0;
+  if (leftDeg <= 0 && rightDeg <= 0) return null;
+  const avgDeg = Number(((leftDeg > 0 && rightDeg > 0) ? (leftDeg + rightDeg) / 2 : Math.max(leftDeg, rightDeg)).toFixed(1));
+  const diffDeg = (leftDeg > 0 && rightDeg > 0) ? Number(Math.abs(leftDeg - rightDeg).toFixed(1)) : 0;
+  const minDeg = (leftDeg > 0 && rightDeg > 0) ? Math.min(leftDeg, rightDeg) : Math.max(leftDeg, rightDeg);
+  const weakSide = (leftDeg > 0 && rightDeg > 0 && diffDeg >= 1) ? (leftDeg < rightDeg ? 'Izq' : 'Der') : '';
+
+  let status = 'Óptimo';
+  let interpretation = 'Rotación torácica óptima (45°–50° por lado y simetría <5°).';
+  if (minDeg < 40 || diffDeg > 8) {
+    status = 'Alerta';
+    interpretation = `Restricción/asimetría torácica (mín ${minDeg}°, Δ ${diffDeg}°${weakSide ? ', menor en ' + weakSide : ''}) — riesgo de compensación lumbar.`;
+  } else if (minDeg < 45 || diffDeg >= 5) {
+    status = 'Precaución';
+    interpretation = `Movilidad torácica en zona de mejora (objetivo ≥45° por lado y Δ <5°).`;
+  }
+
+  return { leftDeg, rightDeg, avgDeg, diffDeg, minDeg, weakSide, status, interpretation };
+}
+
+function formatPhysicalTestSummary(t) {
+  if (!t) return '';
+  if (t.summaryLine) return t.summaryLine;
+  const parts = [];
+  if (t.sprint30) parts.push(`30m: ${t.sprint30}s`);
+  if (t.yoyo) parts.push(`Yo-Yo: Nv ${t.yoyo}`);
+  if (t.cmj) parts.push(`CMJ: ${t.cmj}cm`);
+  if (t.agility) parts.push(`T-Test: ${t.agility}s`);
+  if (t.fat) parts.push(`Grasa: ${t.fat}%`);
+  if (t.extras && t.extras.length) parts.push(t.extras.map(e => `${e.name}: ${e.value} ${e.unit || ''}`.trim()).join(', '));
+  return parts.join(' • ') || 'Evaluación registrada';
+}
+
+function createDefaultGroupRecoverySessions() {
+  return [];
 }
 
 function isPlayerAvailable(p) { return !p?.availability || p.availability.status === 'Disponible'; }
@@ -568,231 +1300,52 @@ function makeDemoPlayer(id, name, number, posCode, positions, roleCP, roleSP, ag
     emergency: { name: 'Contacto Familiar', relation: 'Familiar', phone: '+56 9 8412-00' + (id % 90 + 10), notes: '' },
     medical: { status: 'Apto', blood: 'O+', allergies: 'Ninguna', lastCheck: '2026-11-28', notes: 'Alta médica completa.' },
     stats,
-    matchLogs: [{ id: id * 10, matchId: 'pm_demo_1', date: '2026-12-01', competition: 'Liga Nacional', opponent: 'Deportivo Norte', posCode, minutes: 90, goals, assists, yellow, red, coachRating: rating, analysisType: 'analyzed', videoStats: { rec: 2 + (id % 4), shotsOn: goals, shotsOff: id % 2, foulFavor: 1, foulContra: yellow, zonesText: '' }, notes: '' }],
-    physicalTests: [{ date: '2026-11-28', evaluator: 'Sofía Vargas', sprint30: 4.10, yoyo: 18.5, cmj: 42, agility: 9.2, fat: 9.3, extras: [], notes: 'Rendimiento estable.' }],
-    history: [{ date: '2026-11-28', type: 'test', category: 'Prueba Física Aplicada', summary: '30m: 4.10s • Yo-Yo: 18.5', note: 'Control mensual' }]
+    matchLogs: [],
+    physicalTests: [],
+    history: []
   };
 }
 
-const defaultSquad = [
-  makeDemoPlayer(101, 'Tomás Martinelli', 1, 'POR_C', { POR_C: 'Natural' }, 'Portero con toque (BPGK)', 'Portero cierre (SK)', 25, 'Italiano', 7.2, 0, 0, 0, 0),
-  makeDemoPlayer(102, 'Roberto Ayala', 2, 'DF_C', { DF_C: 'Natural', DF_D: 'Eficaz', DF_I: 'Competente' }, 'Central con toque (BPCB)', 'Central de cobertura', 22, 'Argentino', 7.5, 1, 0, 1, 0),
-  makeDemoPlayer(103, 'Kacper Potulski', 5, 'DF_C', { DF_C: 'Natural', DF_I: 'Eficaz' }, 'Central con toque (BPCB)', 'Central de cobertura', 24, 'Polaco', 7.1, 0, 0, 1, 0),
-  makeDemoPlayer(104, 'Raoul Bellanova', 22, 'CR_D', { CR_D: 'Natural', DF_D: 'Natural', MP_D: 'Eficaz' }, 'Carrilero adelantado — Derecha', 'Lateral presionante — Derecha', 26, 'Italiano', 7.0, 0, 2, 2, 0),
-  makeDemoPlayer(105, 'Josh Nichols', 19, 'CR_I', { CR_I: 'Natural', DF_I: 'Natural', MC_I: 'Competente' }, 'Carrilero adelantado — Izquierda', 'Lateral presionante — Izquierda', 21, 'Inglés', 6.8, 0, 1, 1, 0),
-  makeDemoPlayer(106, 'Enzo Pérez', 24, 'MCD_C', { MCD_C: 'Natural', MC_C: 'Natural', MCD_D: 'Eficaz', MCD_I: 'Eficaz' }, 'Pivote organizador (DLP) (Centro)', 'Mediocentro de pantalla (Screening) (Centro)', 33, 'Argentino', 7.4, 1, 2, 2, 0),
-  makeDemoPlayer(107, 'Arne Engels', 7, 'MC_C', { MC_C: 'Natural', MC_D: 'Eficaz', MCD_C: 'Eficaz' }, 'Organizador todoterreno (Centro)', 'Mediocentro presionante (Pressing) (Centro)', 23, 'Belga', 7.0, 1, 2, 0, 0),
-  makeDemoPlayer(108, 'Luciano Valente', 9, 'MC_C', { MC_C: 'Natural', MC_I: 'Natural', MP_C: 'Eficaz' }, 'Organizador todoterreno (Centro)', 'Mediocentro presionante (Pressing) (Centro)', 23, 'Italiano', 6.9, 1, 1, 1, 0),
-  makeDemoPlayer(109, 'Darío Osorio', 11, 'MP_D', { MP_D: 'Natural', MP_I: 'Eficaz', MC_D: 'Competente' }, 'Delantero de pasillo — Derecha', 'Extremo / MP de seguimiento — Derecha', 22, 'Chileno', 7.1, 2, 1, 0, 0),
-  makeDemoPlayer(110, 'Benjamín Rollheiser', 10, 'MP_I', { MP_I: 'Natural', MP_D: 'Natural', MP_C: 'Eficaz' }, 'Delantero de pasillo — Izquierda', 'Extremo / MP de seguimiento — Izquierda', 26, 'Argentino', 6.9, 1, 2, 1, 0),
-  makeDemoPlayer(111, 'Carlos Espí', 13, 'DL_C', { DL_C: 'Natural', MP_D: 'Eficaz', MP_I: 'Competente' }, 'Ariete (Poacher)', 'Delantero de seguimiento (Tracking CF)', 24, 'Español', 7.7, 3, 0, 0, 0),
-  makeDemoPlayer(112, 'Ao Tanaka', 6, 'MCD_C', { MCD_C: 'Natural', MC_C: 'Natural' }, 'Todocampista (Box-to-Box) (Centro)', 'Mediocentro presionante (Pressing) (Centro)', 27, 'Japonés', 7.2, 0, 1, 0, 0),
-  makeDemoPlayer(113, 'Calvin Bassey', 3, 'DF_I', { DF_I: 'Natural', DF_C: 'Natural' }, 'Lateral — Izquierda', 'Lateral de contención — Izquierda', 26, 'Nigeriano', 7.1, 0, 0, 1, 1, { status: 'No disponible', reason: 'Expulsión', until: '2026-12-14', note: 'Tarjeta roja directa fecha anterior (1 partido)' }),
-  makeDemoPlayer(114, 'Igor Jesus', 99, 'DL_C', { DL_C: 'Natural', MP_C: 'Competente' }, 'Delantero de ruptura central', 'Referencia de contra central', 25, 'Brasileño', 6.8, 1, 0, 0, 0, { status: 'No disponible', reason: 'Viaje', until: '2026-12-10', note: 'Permiso de viaje por trámite personal' })
-];
+const defaultSquad = [];
 
-const defaultScheduledMatches = [
-  { id: 'm1', date: '2026-12-13', time: '18:30', competition: 'Liga Nacional', rival: 'Real Sporting', venue: 'Local', notes: 'Convocatoria de 20 jugadores. Máximo 5 cambios en 3 ventanas.' },
-  { id: 'm2', date: '2026-12-16', time: '21:00', competition: 'Copa Nacional', rival: 'Atlético del Sur', venue: 'Visita', notes: 'Eliminatoria a partido único. Prórroga en caso de empate.' },
-  { id: 'm3', date: '2026-12-20', time: '16:00', competition: 'Liga Nacional', rival: 'Unión Metropolitano', venue: 'Local', notes: 'Última fecha antes del receso de diciembre.' },
-  { id: 'm4', date: '2027-01-10', time: '19:00', competition: 'Liga Nacional', rival: 'Deportivo Norte', venue: 'Visita', notes: 'Inicio de segunda rueda.' },
-  { id: 'm5', date: '2027-01-17', time: '17:30', competition: 'Liga Nacional', rival: 'Club Atlético Norte', venue: 'Local', notes: 'Partido televisado.' }
-];
+const defaultScheduledMatches = [];
 
 function createDefaultCompetitions() {
-  return [
-    {
-      id: 'comp_liga', name: 'Liga Nacional', type: 'Liga', groupsCount: 1,
-      teams: [{ name: 'Mi Club FC', group: 'A', isOurs: true }, { name: 'Real Sporting', group: 'A' }, { name: 'Deportivo Norte', group: 'A' }, { name: 'Unión Metropolitano', group: 'A' }, { name: 'Club Atlético Norte', group: 'A' }, { name: 'Atlético del Sur', group: 'A' }],
-      matches: [
-        { id: 'cm_1', date: '2026-12-01', round: 'Jornada 1', homeTeam: 'Real Sporting', awayTeam: 'Atlético del Sur', homeGoals: 2, awayGoals: 0, notes: '' },
-        { id: 'cm_2', date: '2026-12-02', round: 'Jornada 1', homeTeam: 'Unión Metropolitano', awayTeam: 'Club Atlético Norte', homeGoals: 1, awayGoals: 1, notes: '' }
-      ]
-    },
-    {
-      id: 'comp_copa', name: 'Copa Nacional', type: 'Copa', groupsCount: 1,
-      teams: [{ name: 'Mi Club FC', group: 'A', isOurs: true }, { name: 'Atlético del Sur', group: 'A' }, { name: 'Real Sporting', group: 'A' }, { name: 'Deportivo Norte', group: 'A' }, { name: 'Unión Metropolitano', group: 'A' }, { name: 'Club Atlético Norte', group: 'A' }, { name: 'Racing del Valle', group: 'A' }, { name: 'Estrella Roja', group: 'A' }],
-      matches: [
-        { id: 'cm_c1', date: '2026-12-04', round: 'Cuartos de Final', homeTeam: 'Real Sporting', awayTeam: 'Deportivo Norte', homeGoals: 2, awayGoals: 1, notes: '' },
-        { id: 'cm_c2', date: '2026-12-05', round: 'Cuartos de Final', homeTeam: 'Unión Metropolitano', awayTeam: 'Racing del Valle', homeGoals: 0, awayGoals: 1, notes: '' }
-      ]
-    },
-    {
-      id: 'comp_intl', name: 'Copa Internacional', type: 'Grupos + Copa', groupsCount: 2,
-      teams: [{ name: 'Mi Club FC', group: 'A', isOurs: true }, { name: 'Sporting Capital', group: 'A' }, { name: 'Atlético Bahía', group: 'A' }, { name: 'Club Pacífico', group: 'A' }, { name: 'Real Sporting', group: 'B' }, { name: 'Deportivo Cordillera', group: 'B' }, { name: 'Unión Metropolitano', group: 'B' }, { name: 'Central del Sur', group: 'B' }],
-      matches: [
-        { id: 'cm_i1', date: '2026-12-03', round: 'Grupo A', homeTeam: 'Sporting Capital', awayTeam: 'Atlético Bahía', homeGoals: 1, awayGoals: 1, notes: '' },
-        { id: 'cm_i2', date: '2026-12-03', round: 'Grupo B', homeTeam: 'Real Sporting', awayTeam: 'Central del Sur', homeGoals: 3, awayGoals: 1, notes: '' }
-      ]
-    }
-  ];
+  return [];
 }
 
 function createDefaultGroupTrainings() {
-  return [
-    {
-      id: 'gt_1', date: '2026-12-08', turn: 'Mañana (09:30)', title: 'Activación y Salida de Balón', load: 'Media',
-      media: { type: 'none', url: '', label: '', fileName: '' },
-      activities: [
-        { type: 'Físico', exercise: 'Circuito de movilidad y agilidad', description: 'Activación neuromuscular con vallas bajas y escalera.', load: 'Baja', measureType: 'Tiempo', measureValue: '15 min' },
-        { type: 'Táctico', exercise: 'Salida 4 vs 3 desde fondo', description: 'Progresión con pivote y laterales interiores.', load: 'Media', measureType: 'Repeticiones', measureValue: '4 x 6 min' }
-      ],
-      notes: 'Todo el plantel excepto Calvin Bassey con trabajo diferenciado.'
-    },
-    {
-      id: 'gt_2', date: '2026-12-09', turn: 'Mañana (09:30)', title: 'Presión Tras Pérdida y Espacio Reducido', load: 'Alta',
-      media: { type: 'link', url: 'https://www.youtube.com', label: 'Referencia de presión alta', fileName: '' },
-      activities: [
-        { type: 'Técnico', exercise: 'Rondos de conservación 6 vs 2', description: 'Máximo dos toques y reacción inmediata a pérdida.', load: 'Media', measureType: 'Tiempo', measureValue: '16 min' },
-        { type: 'Táctico', exercise: 'Partido condicionado 11 vs 11', description: 'Transición defensa-ataque en 70 metros.', load: 'Alta', measureType: 'Tiempo', measureValue: '30 min' },
-        { type: 'Físico', exercise: 'Sprints cortos repetidos (RSA)', description: 'Series de 25 metros con recuperación activa.', load: 'Alta', measureType: 'Repeticiones', measureValue: '2 x 6 sprints' }
-      ],
-      notes: 'Día principal de carga semanal.'
-    },
-    {
-      id: 'gt_3', date: '2026-12-10', turn: 'Tarde (16:30)', title: 'Finalización y Ataque por Bandas', load: 'Media',
-      media: { type: 'none', url: '', label: '', fileName: '' },
-      activities: [
-        { type: 'Técnico', exercise: 'Centros laterales y remate', description: 'Llegada de extremos interiores y mediocentros.', load: 'Media', measureType: 'Repeticiones', measureValue: '3 x 10 jugadas' },
-        { type: 'Táctico', exercise: 'Ataque posicional vs 4-2-3-1', description: 'Superioridades en pasillo exterior frente a Real Sporting.', load: 'Media', measureType: 'Tiempo', measureValue: '25 min' }
-      ],
-      notes: 'Enfoque específico para el partido del domingo.'
-    },
-    {
-      id: 'gt_4', date: '2026-12-12', turn: 'Mañana (09:30)', title: 'Balón Parado y Activación Previa', load: 'Baja',
-      media: { type: 'none', url: '', label: '', fileName: '' },
-      activities: [
-        { type: 'Táctico', exercise: 'Córners y faltas laterales', description: 'Marcaje zonal mixto y jugadas ensayadas.', load: 'Baja', measureType: 'Tiempo', measureValue: '20 min' },
-        { type: 'Recuperación', exercise: 'Estiramientos y descarga suave', description: 'Regeneración previa al encuentro.', load: 'Baja', measureType: 'Tiempo', measureValue: '15 min' }
-      ],
-      notes: 'Lista de convocados confirmada tras la sesión.'
-    },
-    {
-      id: 'gt_5', date: '2026-12-14', turn: 'Mañana (09:30)', title: 'Recuperación Post-Partido', load: 'Baja',
-      media: { type: 'none', url: '', label: '', fileName: '' },
-      activities: [
-        { type: 'Recuperación', exercise: 'Trote regenerativo y movilidad', description: 'Para titulares con más de 60 minutos jugados.', load: 'Baja', measureType: 'Tiempo', measureValue: '25 min' },
-        { type: 'Físico', exercise: 'Compensación en espacio reducido', description: 'Para suplentes y no convocados.', load: 'Media', measureType: 'Tiempo', measureValue: '25 min' }
-      ],
-      notes: 'Evaluación médica matinal.'
-    }
-  ];
+  return [];
 }
 
 function createDefaultWeekStyles() {
-  return { '2026-11-30': 'Posesión', '2026-12-07': 'Ataque', '2026-12-14': 'Físico', '2026-12-21': 'Equilibrado', '2026-12-28': 'Defensa' };
+  return {};
 }
 
-const defaultMessages = [
-  {
-    id: 1, folder: 'inbox', type: 'alert', unread: true,
-    sender: 'Iván Torres (Ojeador Jefe)', recipients: 'Entrenador', date: 'Hoy 10:15',
-    subject: 'Alerta Rival Agendado: Real Sporting (Dom 18:30)',
-    opponentData: { rival: 'Real Sporting', matchTime: 'Domingo • 18:30 (Local)', formation: '4-2-3-1 Abierta', threat: 'J. Morales (Extremo Izq. - 6 goles)', form: ['W', 'W', 'D', 'W', 'L'] },
-    thread: [{ author: 'Iván Torres (Ojeador Jefe)', mine: false, time: 'Hoy 10:15', text: 'Míster, ya tenemos el informe completo de nuestro próximo rival agendado: Real Sporting.' }]
-  },
-  {
-    id: 2, folder: 'inbox', type: 'individual', unread: true, playerId: 111,
-    sender: '#13 Carlos Espí (Jugador)', recipients: 'Manuel Pellegrini (DT)', date: 'Hoy 09:30',
-    subject: 'Consulta sobre minutos de juego',
-    thread: [{ author: '#13 Carlos Espí', mine: false, time: 'Hoy 09:30', text: 'Hola míster, me he sentido muy bien en los entrenamientos. ¿Tengo opciones de partir de titular el domingo?' }]
-  }
-];
+const defaultMessages = [];
 
-const contacts = [
-  { id: 'c1', name: 'Carlos Méndez', role: 'Segundo Entrenador' },
-  { id: 'c2', name: 'Enzo Pérez', role: 'Capitán / MCD' },
-  { id: 'c3', name: 'Carlos Espí', role: 'Delantero Centro' },
-  { id: 'c4', name: 'Iván Torres', role: 'Ojeador Jefe' },
-  { id: 'c5', name: 'Sofía Vargas', role: 'Preparadora Física' },
-  { id: 'c6', name: 'Roberto Ayala', role: 'Defensa Central' }
-];
+const contacts = [];
 
-const groupPresets = [
-  { id: 'g_all', label: 'Toda la Plantilla', members: ['c2', 'c3', 'c6'] },
-  { id: 'g_staff', label: 'Cuerpo Técnico', members: ['c1', 'c4', 'c5'] }
-];
+const groupPresets = [];
 
 function createDefaultTactics() {
   const cpBase = FORMATION_PRESETS['4-3-3'].slots, spBase = FORMATION_PRESETS['4-1-4-1'].slots;
-  const lineupIds = [101, 102, 103, 105, 104, 106, 108, 107, 110, 109, 111];
   const cpSlots = cpBase.map((cs, idx) => {
-    const player = defaultSquad.find(p => p.id === lineupIds[idx]), roles = getRolesForPos(cs.pos, 'cp');
-    return { slotIdx: idx, playerId: player ? player.id : null, row: cs.row, col: cs.col, pos: cs.pos, role: player && roles.some(r => r.name === player.roleCP) ? player.roleCP : roles[0].name };
+    const roles = getRolesForPos(cs.pos, 'cp');
+    return { slotIdx: idx, playerId: null, row: cs.row, col: cs.col, pos: cs.pos, role: roles[0].name };
   });
   const spSlots = spBase.map((ss, idx) => {
-    const player = defaultSquad.find(p => p.id === lineupIds[idx]), roles = getRolesForPos(ss.pos, 'sp');
-    return { slotIdx: idx, playerId: player ? player.id : null, row: ss.row, col: ss.col, pos: ss.pos, role: player && roles.some(r => r.name === player.roleSP) ? player.roleSP : roles[0].name };
+    const roles = getRolesForPos(ss.pos, 'sp');
+    return { slotIdx: idx, playerId: null, row: ss.row, col: ss.col, pos: ss.pos, role: roles[0].name };
   });
   return {
-    style: 'Contrapresión', mentality: 'Positiva', phaseView: 'both', cpSlots, spSlots, subs: [112, 113, 114],
+    style: 'Contrapresión', mentality: 'Positiva', phaseView: 'both', cpSlots, spSlots, subs: [],
     instructions: { width: 'Equilibrada', tempo: 'Más rápido', pass: 'Corto y asociado', defLine: 'Más adelantada', press: 'Mucho más intensa (Contrapresión)', trans: 'Presionar tras pérdida' }
   };
 }
 
-function createDefaultDemoVideoAnalysis() {
-  const events = [
-    { id: 'dv_1', period: '1T', minuteNum: 4,  timeDisplay: '03:15', category: 'Recuperación',     side: 'A Favor',   polarity: 'favor',  zoneId: 'z_2_2', zoneLabel: 'Base / Pivote Cen.',  third: 'Medio Propio', playerId: 106, playerNumber: 24, playerName: 'Enzo Pérez', detail: 'Recuperación — Base / Pivote Cen. • #24 Pérez' },
-    { id: 'dv_2', period: '1T', minuteNum: 9,  timeDisplay: '08:40', category: 'Lateral',          side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Lat. Constr. Der',    detail: 'Lateral (A Favor) • Lat. Constr. Der' },
-    { id: 'dv_3', period: '1T', minuteNum: 12, timeDisplay: '11:22', category: 'Pérdida',          side: 'En Contra', polarity: 'contra', zoneId: 'z_3_2', zoneLabel: 'Construcción Der.',   third: 'Medio Propio', detail: 'Pérdida — Construcción Der.' },
-    { id: 'dv_4', period: '1T', minuteNum: 15, timeDisplay: '14:50', category: 'Recuperación',     side: 'A Favor',   polarity: 'favor',  zoneId: 'z_3_3', zoneLabel: 'Creación Derecha',    third: 'Medio Rival',  playerId: 109, playerNumber: 11, playerName: 'Darío Osorio', detail: 'Recuperación — Creación Derecha • #11 Osorio' },
-    { id: 'dv_5', period: '1T', minuteNum: 18, timeDisplay: '17:35', category: 'Disparo al Arco',  side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Zona Ofensiva',       playerId: 111, playerNumber: 13, playerName: 'Carlos Espí', detail: 'Disparo al Arco (A Favor) • #13 Espí' },
-    { id: 'dv_6', period: '1T', minuteNum: 18, timeDisplay: '17:36', category: 'Gol',              side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Área Rival',          playerId: 111, playerNumber: 13, playerName: 'Carlos Espí', scorerId: 111, assistId: 109, assistNumber: 11, assistName: 'Darío Osorio', detail: 'Gol • #13 Espí (Asis: #11 Osorio)' },
-    { id: 'dv_7', period: '1T', minuteNum: 23, timeDisplay: '22:10', category: 'Falta',            side: 'En Contra', polarity: 'contra', zoneId: 'z_3_2', zoneLabel: 'Construcción Der.',   third: 'Medio Propio', playerId: 104, playerNumber: 22, playerName: 'Raoul Bellanova', detail: 'Falta (En Contra) — Construcción Der. • #22 Bellanova' },
-    { id: 'dv_8', period: '1T', minuteNum: 28, timeDisplay: '27:45', category: 'Saque de Puerta',  side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Arco Propio',         detail: 'Saque de Puerta (A Favor) • Arco Propio' },
-    { id: 'dv_9', period: '1T', minuteNum: 33, timeDisplay: '32:18', category: 'Falta',            side: 'A Favor',   polarity: 'favor',  zoneId: 'z_3_3', zoneLabel: 'Creación Derecha',    third: 'Medio Rival',  playerId: 109, playerNumber: 11, playerName: 'Darío Osorio', detail: 'Falta (A Favor) — Creación Derecha • #11 Osorio' },
-    { id: 'dv_10', period: '1T', minuteNum: 37, timeDisplay: '36:05', category: 'Pérdida',         side: 'En Contra', polarity: 'contra', zoneId: 'z_1_3', zoneLabel: 'Creación Izquierda',  third: 'Medio Rival',  detail: 'Pérdida — Creación Izquierda' },
-    { id: 'dv_11', period: '1T', minuteNum: 40, timeDisplay: '39:11', category: 'Córner',          side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Córner Ofensivo (Der)', detail: 'Córner (A Favor) • Córner Ofensivo (Der)' },
-    { id: 'dv_12', period: '1T', minuteNum: 41, timeDisplay: '40:55', category: 'Gol',             side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Área Rival',          playerId: 109, playerNumber: 11, playerName: 'Darío Osorio', scorerId: 109, assistId: 106, assistNumber: 24, assistName: 'Enzo Pérez', detail: 'Gol • #11 Osorio (Asis: #24 Pérez)' },
-    { id: 'dv_13', period: '2T', minuteNum: 49, timeDisplay: '48:20', category: 'Recuperación',    side: 'A Favor',   polarity: 'favor',  zoneId: 'z_2_3', zoneLabel: 'Mediapunta Central',  third: 'Medio Rival',  playerId: 106, playerNumber: 24, playerName: 'Enzo Pérez', detail: 'Recuperación — Mediapunta Central • #24 Pérez' },
-    { id: 'dv_14', period: '2T', minuteNum: 53, timeDisplay: '52:42', category: 'Lateral',         side: 'En Contra', polarity: 'contra', zoneLabel: 'Lat. Constr. Izq',    detail: 'Lateral (En Contra) • Lat. Constr. Izq' },
-    { id: 'dv_15', period: '2T', minuteNum: 57, timeDisplay: '56:15', category: 'Falta',           side: 'En Contra', polarity: 'contra', zoneId: 'z_2_1', zoneLabel: 'Área / Salida Cen.',  third: 'Defensivo',    playerId: 102, playerNumber: 2, playerName: 'Roberto Ayala', detail: 'Falta (En Contra) — Área / Salida Cen. • #2 Ayala' },
-    { id: 'dv_16', period: '2T', minuteNum: 58, timeDisplay: '57:30', category: 'Gol',             side: 'En Contra', polarity: 'contra', zoneLabel: 'Área Propia',         detail: 'Gol En Contra (Deportivo Norte)' },
-    { id: 'dv_17', period: '2T', minuteNum: 63, timeDisplay: '62:08', category: 'Recuperación',    side: 'A Favor',   polarity: 'favor',  zoneId: 'z_3_3', zoneLabel: 'Creación Derecha',    third: 'Medio Rival',  playerId: 104, playerNumber: 22, playerName: 'Raoul Bellanova', detail: 'Recuperación — Creación Derecha • #22 Bellanova' },
-    { id: 'dv_18', period: '2T', minuteNum: 66, timeDisplay: '65:19', category: 'Lateral',         side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Lat. Creac. Der',     detail: 'Lateral (A Favor) • Lat. Creac. Der' },
-    { id: 'dv_19', period: '2T', minuteNum: 70, timeDisplay: '69:40', category: 'Disparo Desviado',side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Zona Ofensiva',       playerId: 107, playerNumber: 7, playerName: 'Arne Engels', detail: 'Disparo Desviado (A Favor) • #7 Engels' },
-    { id: 'dv_20', period: '2T', minuteNum: 74, timeDisplay: '73:14', category: 'Pérdida',         side: 'En Contra', polarity: 'contra', zoneId: 'z_1_2', zoneLabel: 'Construcción Izq.',   third: 'Medio Propio', detail: 'Pérdida — Construcción Izq.' },
-    { id: 'dv_21', period: '2T', minuteNum: 75, timeDisplay: '74:30', category: 'Recuperación',    side: 'A Favor',   polarity: 'favor',  zoneId: 'z_1_3', zoneLabel: 'Creación Izquierda',  third: 'Medio Rival',  playerId: 105, playerNumber: 19, playerName: 'Josh Nichols', detail: 'Recuperación — Creación Izquierda • #19 Nichols' },
-    { id: 'dv_22', period: '2T', minuteNum: 76, timeDisplay: '75:12', category: 'Gol',             side: 'A Favor',   polarity: 'favor',  zoneLabel: 'Área Rival',          playerId: 111, playerNumber: 13, playerName: 'Carlos Espí', scorerId: 111, assistId: 110, assistNumber: 10, assistName: 'Benjamín Rollheiser', detail: 'Gol • #13 Espí (Asis: #10 Rollheiser)' },
-    { id: 'dv_23', period: '2T', minuteNum: 81, timeDisplay: '80:50', category: 'Córner',          side: 'En Contra', polarity: 'contra', zoneLabel: 'Córner Defensivo (Izq)', detail: 'Córner (En Contra) • Córner Defensivo (Izq)' },
-    { id: 'dv_24', period: '2T', minuteNum: 86, timeDisplay: '85:22', category: 'Saque de Puerta', side: 'En Contra', polarity: 'contra', zoneLabel: 'Arco Rival',          detail: 'Saque de Puerta (En Contra) • Arco Rival' }
-  ];
-  return {
-    stats: {
-      recTotal: 6, perTotal: 3, shotOnFavor: 4, shotOnContra: 2, shotOffFavor: 3, shotOffContra: 2,
-      foulFavor: 2, foulContra: 2, cornerFavor: 2, cornerContra: 1, latFavor: 2, latContra: 1,
-      gkFavor: 1, gkContra: 1, yellowOurs: 2, yellowRival: 1, redOurs: 0, redRival: 0, subs: 1
-    },
-    events: [...events].reverse()
-  };
-}
-
 function createDefaultPlayedMatches() {
-  const baseTac = createDefaultTactics();
-  return [
-    {
-      id: 'pm_demo_1', date: '2026-12-01', competition: 'Liga Nacional', rival: 'Deportivo Norte', venue: 'Local', analysisType: 'analyzed',
-      goalsFor: 3, goalsAgainst: 1, formationCP: '1 - 4 - 3 - 3', formationSP: '1 - 4 - 1 - 4 - 1', style: baseTac.style, mentality: baseTac.mentality,
-      cpSlots: JSON.parse(JSON.stringify(baseTac.cpSlots)), spSlots: JSON.parse(JSON.stringify(baseTac.spSlots)),
-      events: { goals: [{ min: 18, scorerId: 111, assistId: 109 }, { min: 41, scorerId: 109, assistId: 106 }, { min: 76, scorerId: 111, assistId: 110 }], cards: [{ min: 34, type: 'Amarilla', playerId: 106 }, { min: 62, type: 'Amarilla', playerId: 102 }], subs: [{ min: 68, outId: 108, inId: 112 }] },
-      playerStats: [
-        { playerId: 101, posCode: 'POR_C', isStarter: true, minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 7.2, videoStats: { rec: 1, shotsOn: 0, shotsOff: 0, foulFavor: 1, foulContra: 0, zonesText: 'Área Propia' } },
-        { playerId: 102, posCode: 'DF_C', isStarter: true, minutes: 90, goals: 0, assists: 0, yellow: 1, red: 0, coachRating: 7.4, videoStats: { rec: 6, shotsOn: 0, shotsOff: 1, foulFavor: 1, foulContra: 2, zonesText: 'Área Propia' } },
-        { playerId: 103, posCode: 'DF_C', isStarter: true, minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 7.1, videoStats: { rec: 5, shotsOn: 0, shotsOff: 0, foulFavor: 0, foulContra: 1, zonesText: 'Base Cen.' } },
-        { playerId: 105, posCode: 'CR_I', isStarter: true, minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 6.9, videoStats: { rec: 4, shotsOn: 0, shotsOff: 1, foulFavor: 2, foulContra: 1, zonesText: 'Con. Izq' } },
-        { playerId: 104, posCode: 'CR_D', isStarter: true, minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 7.1, videoStats: { rec: 4, shotsOn: 1, shotsOff: 0, foulFavor: 1, foulContra: 1, zonesText: 'Con. Der' } },
-        { playerId: 106, posCode: 'MCD_C', isStarter: true, minutes: 90, goals: 0, assists: 1, yellow: 1, red: 0, coachRating: 7.6, videoStats: { rec: 8, shotsOn: 1, shotsOff: 1, foulFavor: 2, foulContra: 2, zonesText: 'Base Cen.' } },
-        { playerId: 108, posCode: 'MC_C', isStarter: true, minutes: 68, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 6.8, videoStats: { rec: 3, shotsOn: 1, shotsOff: 0, foulFavor: 1, foulContra: 0, zonesText: 'Mediapunta' } },
-        { playerId: 107, posCode: 'MC_C', isStarter: true, minutes: 90, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 7.2, videoStats: { rec: 5, shotsOn: 1, shotsOff: 1, foulFavor: 1, foulContra: 1, zonesText: 'Cre. Der' } },
-        { playerId: 110, posCode: 'MP_I', isStarter: true, minutes: 90, goals: 0, assists: 1, yellow: 0, red: 0, coachRating: 7.4, videoStats: { rec: 2, shotsOn: 1, shotsOff: 1, foulFavor: 3, foulContra: 0, zonesText: 'Fin. Izq' } },
-        { playerId: 109, posCode: 'MP_D', isStarter: true, minutes: 90, goals: 1, assists: 1, yellow: 0, red: 0, coachRating: 8.1, videoStats: { rec: 2, shotsOn: 3, shotsOff: 1, foulFavor: 2, foulContra: 0, zonesText: 'Fin. Der' } },
-        { playerId: 111, posCode: 'DL_C', isStarter: true, minutes: 90, goals: 2, assists: 0, yellow: 0, red: 0, coachRating: 8.5, videoStats: { rec: 1, shotsOn: 4, shotsOff: 1, foulFavor: 2, foulContra: 1, zonesText: 'Área Rival' } },
-        { playerId: 112, posCode: 'MC_C', isStarter: false, minutes: 22, goals: 0, assists: 0, yellow: 0, red: 0, coachRating: 6.9, videoStats: { rec: 3, shotsOn: 0, shotsOff: 0, foulFavor: 0, foulContra: 0, zonesText: 'Base Cen.' } }
-      ],
-      notes: 'Dominio territorial por banda derecha y centro; presión alta efectiva en campo rival.',
-      videoAnalysis: createDefaultDemoVideoAnalysis()
-    }
-  ];
+  return [];
 }
 
 function createDefaultBasicData() {
@@ -800,11 +1353,10 @@ function createDefaultBasicData() {
 }
 
 function createDefaultLiveAnalysis() {
-  const firstMatch = defaultScheduledMatches[0] || { id: null, date: TODAY, competition: 'Liga Nacional', rival: 'Real Sporting', venue: 'Local' };
   return {
-    recordMode: 'analyzed', scheduledId: firstMatch.id,
-    date: firstMatch.date || TODAY, competition: firstMatch.competition || 'Liga Nacional',
-    rival: firstMatch.rival || 'Real Sporting', venue: firstMatch.venue || 'Local',
+    recordMode: 'analyzed', scheduledId: null,
+    date: TODAY, competition: '',
+    rival: '', venue: 'Local',
     halfMinutes: 45, dir1T: 'right', period: 'PRE', elapsedSeconds: 0, running: false,
     goalsFor: 0, goalsAgainst: 0, submittedCpSlots: null, submittedSpSlots: null,
     submittedFormationCP: '', submittedFormationSP: '', submittedStyle: '', submittedAt: '',
@@ -814,36 +1366,32 @@ function createDefaultLiveAnalysis() {
 
 let appState = loadState();
 function loadState() {
-  try { localStorage.removeItem(SESSION_USER_KEY); } catch (e) {}
+  try {
+    localStorage.removeItem(SESSION_USER_KEY);
+    LEGACY_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed.squad)) parsed.squad = [];
+      if (!Array.isArray(parsed.messages)) parsed.messages = [];
       if (!parsed.tactics) parsed.tactics = createDefaultTactics();
       if (!parsed.tactics.instructions) parsed.tactics.instructions = createDefaultTactics().instructions;
-      if (!parsed.scheduledMatches) parsed.scheduledMatches = JSON.parse(JSON.stringify(defaultScheduledMatches));
-      if (!parsed.playedMatches) parsed.playedMatches = createDefaultPlayedMatches();
-      const demoM = parsed.playedMatches.find(m => m.id === 'pm_demo_1');
-      if (demoM && (!demoM.videoAnalysis || !demoM.videoAnalysis.events?.length)) {
-        demoM.videoAnalysis = createDefaultDemoVideoAnalysis();
-      }
+      if (!Array.isArray(parsed.scheduledMatches)) parsed.scheduledMatches = [];
+      if (!Array.isArray(parsed.playedMatches)) parsed.playedMatches = [];
       if (!parsed.liveAnalysis) parsed.liveAnalysis = createDefaultLiveAnalysis();
       if (!parsed.liveAnalysis.recordMode) parsed.liveAnalysis.recordMode = 'analyzed';
       if (!parsed.liveAnalysis.basicData) parsed.liveAnalysis.basicData = createDefaultBasicData();
       if (!parsed.liveAnalysis.dir1T) parsed.liveAnalysis.dir1T = 'right';
-      if (!parsed.groupTrainings) parsed.groupTrainings = createDefaultGroupTrainings();
-      if (!parsed.weekStyles) parsed.weekStyles = createDefaultWeekStyles();
-      if (!parsed.competitions) parsed.competitions = createDefaultCompetitions();
-      if (!parsed.groupRecoverySessions) parsed.groupRecoverySessions = createDefaultGroupRecoverySessions();
-      if (!parsed.scheduledMedTests) parsed.scheduledMedTests = createDefaultScheduledMedTests();
-      if (!parsed.scheduledPhysicalTests) parsed.scheduledPhysicalTests = createDefaultScheduledPhysicalTests();
+      if (!Array.isArray(parsed.groupTrainings)) parsed.groupTrainings = [];
+      if (!parsed.weekStyles) parsed.weekStyles = {};
+      if (!Array.isArray(parsed.competitions)) parsed.competitions = [];
+      if (!Array.isArray(parsed.groupRecoverySessions)) parsed.groupRecoverySessions = [];
+      if (!Array.isArray(parsed.scheduledMedTests)) parsed.scheduledMedTests = createDefaultScheduledMedTests();
+      if (!Array.isArray(parsed.scheduledPhysicalTests)) parsed.scheduledPhysicalTests = [];
+      if (!parsed.teamNutritionPlan) parsed.teamNutritionPlan = createDefaultTeamNutritionPlan();
       if (!parsed.accounts || !parsed.accounts.length) parsed.accounts = createDefaultAccounts();
-      if (!parsed.accounts.some(a => a.role === 'Jugador')) {
-        parsed.accounts.push(
-          { id: 'acc_p101', fullName: 'Tomás Martinelli', role: 'Jugador', playerId: 101, password: '1902', active: true },
-          { id: 'acc_p111', fullName: 'Carlos Espí',      role: 'Jugador', playerId: 111, password: '1902', active: true }
-        );
-      }
       let foundDt = false;
       parsed.accounts.forEach(a => {
         if (a.role === 'DT') {
@@ -851,8 +1399,13 @@ function loadState() {
           else a.role = 'Ayudante Técnico';
         }
       });
+      if (!foundDt) {
+        parsed.accounts.unshift(createDefaultAccounts()[0]);
+      }
       parsed.liveAnalysis.running = false;
       (parsed.squad || []).forEach(p => {
+        if (p.roleCP) p.roleCP = normalizeRoleName(p.roleCP, p.posCode);
+        if (p.roleSP) p.roleSP = normalizeRoleName(p.roleSP, p.posCode);
         if (p.phone === undefined) p.phone = '';
         if (!p.availability) p.availability = { status: 'Disponible', reason: '', until: '', note: '' };
         if (!p.trainingProfile) p.trainingProfile = { workload: isPlayerAvailable(p) ? 'Media' : 'Descarga', objective: 'Mantenimiento físico y táctico', notes: '' };
@@ -862,23 +1415,36 @@ function loadState() {
           p.photo = makeAvatar(p.name, p.number);
         }
       });
+      const normalizeSlotList = (slots) => {
+        (slots || []).forEach(s => {
+          if (s && s.role) s.role = normalizeRoleName(s.role, s.pos);
+        });
+      };
+      normalizeSlotList(parsed.tactics?.cpSlots);
+      normalizeSlotList(parsed.tactics?.spSlots);
+      (parsed.playedMatches || []).forEach(m => {
+        normalizeSlotList(m?.cpSlots);
+        normalizeSlotList(m?.spSlots);
+      });
+      normalizeSlotList(parsed.liveAnalysis?.submittedCpSlots);
+      normalizeSlotList(parsed.liveAnalysis?.submittedSpSlots);
       return parsed;
     }
   } catch (e) {}
-  defaultSquad.forEach(p => ensurePlayerMedicalData(p));
   return {
-    squad: defaultSquad,
-    messages: defaultMessages,
+    squad: [],
+    messages: [],
     tactics: createDefaultTactics(),
-    scheduledMatches: JSON.parse(JSON.stringify(defaultScheduledMatches)),
-    playedMatches: createDefaultPlayedMatches(),
+    scheduledMatches: [],
+    playedMatches: [],
     liveAnalysis: createDefaultLiveAnalysis(),
-    groupTrainings: createDefaultGroupTrainings(),
-    weekStyles: createDefaultWeekStyles(),
-    competitions: createDefaultCompetitions(),
-    groupRecoverySessions: createDefaultGroupRecoverySessions(),
+    groupTrainings: [],
+    weekStyles: {},
+    competitions: [],
+    groupRecoverySessions: [],
     scheduledMedTests: createDefaultScheduledMedTests(),
-    scheduledPhysicalTests: createDefaultScheduledPhysicalTests(),
+    scheduledPhysicalTests: [],
+    teamNutritionPlan: createDefaultTeamNutritionPlan(),
     accounts: createDefaultAccounts()
   };
 }

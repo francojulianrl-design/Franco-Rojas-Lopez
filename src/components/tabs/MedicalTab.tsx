@@ -1,15 +1,27 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
+  BatteryCharging,
+  Brain,
   Calendar,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  Droplets,
+  ExternalLink,
+  Flame,
   HeartPulse,
+  Minus,
+  Moon,
+  Pill,
+  Play,
+  Plus,
+  Scale,
   ShieldAlert,
+  Sparkles,
   Stethoscope,
-  Timer,
+  Utensils,
+  X,
 } from 'lucide-react';
 import {
   KinesioSession,
@@ -17,23 +29,65 @@ import {
   MedicalInstrumentKey,
   Player,
   ScheduledMedTest,
-  ScheduledPhysicalTest,
   TODAY,
+  TeamNutritionPlan,
   formatShortDateEs,
   getDecemberDateStrip,
-  getScheduledPhysicalTestsForDate,
+  getEffectiveNutritionPlan,
+  getNextScheduledDate,
+  getScheduleForInstrument,
   getScheduledTestsForDate,
+  getVideoEmbedInfo,
   hasPlayerAnsweredTestOnDate,
 } from '../../data/clubData';
 
 interface MedicalTabProps {
   player: Player;
   scheduledMedTests: ScheduledMedTest[];
-  scheduledPhysicalTests: ScheduledPhysicalTest[];
   groupRecoverySessions: KinesioSession[];
+  teamNutritionPlan?: TeamNutritionPlan;
   selectedDate: string;
   onSelectDate: (iso: string) => void;
   onOpenTest: (instrument: MedicalInstrumentKey, dateIso: string) => void;
+}
+
+type PlayerMedSection = 'tests' | 'nutrition' | 'kinesio';
+
+const PLAYER_TEST_GUIDE: Record<
+  MedicalInstrumentKey,
+  { friendlyTitle: string; friendlyDesc: string; timing: string; iconBg: string }
+> = {
+  hooper: {
+    friendlyTitle: '¿Cómo llegas hoy?',
+    friendlyDesc: 'Sueño, energía, ánimo y dolor muscular (4 preguntas rápidas)',
+    timing: 'Antes de entrenar',
+    iconBg: 'bg-sky-50 text-sky-700 border-sky-200/80',
+  },
+  tqr: {
+    friendlyTitle: 'Tu batería de recuperación',
+    friendlyDesc: 'Elige del 6 al 20 cuánta energía recuperaste hoy',
+    timing: 'Al iniciar el día',
+    iconBg: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+  },
+  srpe: {
+    friendlyTitle: '¿Qué tan duro estuvo el entreno?',
+    friendlyDesc: 'Minutos entrenados y nivel de esfuerzo del 0 al 10',
+    timing: 'Después de entrenar',
+    iconBg: 'bg-amber-50 text-amber-700 border-amber-200/80',
+  },
+  restq36: {
+    friendlyTitle: 'Balance de tu semana',
+    friendlyDesc: 'Cansancio y presión vs descanso y cosas buenas',
+    timing: 'Control semanal / quincenal',
+    iconBg: 'bg-violet-50 text-violet-700 border-violet-200/80',
+  },
+};
+
+function renderInstrumentIcon(key: MedicalInstrumentKey) {
+  if (key === 'hooper') return <Moon className="w-4 h-4" />;
+  if (key === 'tqr') return <BatteryCharging className="w-4 h-4" />;
+  if (key === 'srpe') return <Flame className="w-4 h-4" />;
+  return <Scale className="w-4 h-4" />;
 }
 
 function getLatestSummary(player: Player, key: MedicalInstrumentKey): {
@@ -92,15 +146,109 @@ function getLatestSummary(player: Player, key: MedicalInstrumentKey): {
   };
 }
 
+const KinesioActivityVideo: React.FC<{ url?: string; title: string }> = ({ url, title }) => {
+  const [open, setOpen] = useState(false);
+  const info = getVideoEmbedInfo(url);
+  if (!info) return null;
+
+  if (info.kind === 'link') {
+    return (
+      <a
+        href={info.original}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-1.5 inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300/70 text-[11px] font-bold text-amber-900 hover:bg-[#0B0D11] hover:text-[#F3D27A] hover:border-[#0B0D11] transition-colors"
+      >
+        <Play className="w-3 h-3 fill-current shrink-0" />
+        <span>Ver video</span>
+        <ExternalLink className="w-3 h-3 shrink-0" />
+      </a>
+    );
+  }
+
+  return (
+    <div className="mt-1.5 space-y-2">
+      <div className="flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300/70 text-[11px] font-bold text-amber-900 hover:bg-[#0B0D11] hover:text-[#F3D27A] hover:border-[#0B0D11] transition-colors"
+        >
+          {open ? <X className="w-3 h-3 shrink-0" /> : <Play className="w-3 h-3 fill-current shrink-0" />}
+          <span>{open ? 'Ocultar video' : 'Ver video'}</span>
+        </button>
+        <a
+          href={info.original}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900"
+        >
+          <span>Abrir enlace</span>
+          <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+      {open && (
+        <div className="rounded-lg overflow-hidden bg-[#0B0D11] border border-slate-200">
+          {info.kind === 'iframe' ? (
+            <iframe
+              src={info.src}
+              title={`Video: ${title}`}
+              className="w-full aspect-video border-0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="no-referrer"
+            />
+          ) : (
+            <video src={info.src} controls className="w-full max-h-56 bg-black" />
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const MedicalTab: React.FC<MedicalTabProps> = ({
   player,
   scheduledMedTests,
-  scheduledPhysicalTests,
   groupRecoverySessions,
+  teamNutritionPlan,
   selectedDate,
   onSelectDate,
   onOpenTest,
 }) => {
+  const [section, setSection] = useState<PlayerMedSection>('tests');
+  const waterStorageKey = `fi_water_${player.id}_${TODAY}`;
+
+  const [glassesToday, setGlassesToday] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem(waterStorageKey);
+      return saved ? Math.max(0, Math.min(24, Number(saved) || 0)) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(waterStorageKey);
+      setGlassesToday(saved ? Math.max(0, Math.min(24, Number(saved) || 0)) : 0);
+    } catch {
+      setGlassesToday(0);
+    }
+  }, [waterStorageKey]);
+
+  const updateGlasses = (delta: number) => {
+    setGlassesToday((prev) => {
+      const next = Math.max(0, Math.min(24, prev + delta));
+      try {
+        localStorage.setItem(waterStorageKey, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
   const days = getDecemberDateStrip();
   const scheduledForDate = getScheduledTestsForDate(scheduledMedTests, selectedDate, player.id);
   const scheduledKeys = new Set(scheduledForDate.map((s) => s.instrument));
@@ -109,28 +257,54 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
     hasPlayerAnsweredTestOnDate(player, inst.key, selectedDate)
   ).length;
   const totalScheduled = Math.max(scheduledForDate.length, 1);
-  const answeredScheduled = scheduledForDate.filter((s) =>
-    hasPlayerAnsweredTestOnDate(player, s.instrument, selectedDate)
-  ).length;
+  const pendingForDate = scheduledForDate.filter(
+    (s) => !hasPlayerAnsweredTestOnDate(player, s.instrument, selectedDate)
+  );
+  const answeredScheduled = scheduledForDate.length - pendingForDate.length;
 
-  const progressPct = Math.round((answeredScheduled / totalScheduled) * 100);
+  const progressPct =
+    scheduledForDate.length === 0 ? 100 : Math.round((answeredScheduled / totalScheduled) * 100);
   const radius = 26;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (progressPct / 100) * circumference;
 
-  const physScheduledForDay = getScheduledPhysicalTestsForDate(
-    scheduledPhysicalTests,
-    selectedDate,
-    player.id
+  const kinesioForDay = useMemo(
+    () => [
+      ...player.kinesioSessions.filter((k) => k.date === selectedDate),
+      ...groupRecoverySessions.filter((k) => k.date === selectedDate),
+    ],
+    [player.kinesioSessions, groupRecoverySessions, selectedDate]
   );
 
-  const kinesioForDay = [
-    ...player.kinesioSessions.filter((k) => k.date === selectedDate),
-    ...groupRecoverySessions.filter((k) => k.date === selectedDate),
-  ];
+  const allKinesioSessions = useMemo(() => {
+    const merged = [...player.kinesioSessions, ...groupRecoverySessions];
+    return merged.sort((a, b) => a.date.localeCompare(b.date));
+  }, [player.kinesioSessions, groupRecoverySessions]);
 
-  const latestPhysical = player.physicalTests[0];
+  const nutritionPlan = useMemo(
+    () => getEffectiveNutritionPlan(player, teamNutritionPlan),
+    [player, teamNutritionPlan]
+  );
+  const activeSupplements = useMemo(
+    () => (player.nutrition?.supplements || []).filter((s) => s.status !== 'Pausado'),
+    [player.nutrition?.supplements]
+  );
+
+  const litersConsumed = Number((glassesToday * 0.25).toFixed(2));
+  const waterPct = Math.min(
+    100,
+    Math.round((litersConsumed / Math.max(0.5, nutritionPlan.hydrationGoalL)) * 100)
+  );
+  const targetGlasses = Math.max(1, Math.round(nutritionPlan.hydrationGoalL / 0.25));
+
   const isOptimal = player.clinicalStatus === 'Óptimo';
+  const focusRoutine =
+    player.psychology?.focusRoutine || 'Respiración 4-7-8 (2 min antes de salir)';
+  const playerFocusTip =
+    player.psychology?.playerFocusTip ||
+    'Respira profundo 3 veces antes de entrar a cancha y concéntrate en tu primera acción simple.';
+  const rehabGoal = player.psychology?.rehabAdherence?.weeklyGoal || '';
+  const rehabPct = player.psychology?.rehabAdherence?.adherencePct;
 
   return (
     <div className="space-y-4 pb-6">
@@ -176,12 +350,12 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
               Área Médica y Bienestar
             </div>
             <h2 className="font-display text-base font-bold text-white mt-0.5">
-              {answeredScheduled === scheduledForDate.length && scheduledForDate.length > 0
-                ? 'Controles del día al día'
-                : `Tienes ${scheduledForDate.length - answeredScheduled} test(s) pendiente(s)`}
+              {pendingForDate.length === 0
+                ? 'Tu ficha está al día'
+                : `Te falta responder ${pendingForDate.length} ${pendingForDate.length === 1 ? 'test' : 'tests'}`}
             </h2>
             <p className="text-xs text-slate-300 mt-0.5">
-              Estado clínico:{' '}
+              Estado:{' '}
               <span
                 className={
                   isOptimal
@@ -198,332 +372,661 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
           </div>
         </div>
 
-        {/* Active Clinical Alert / Injury Prognosis */}
-        {!isOptimal && player.injuryData.diagnosis && (
-          <div className="mt-3.5 pt-3 border-t border-white/10 space-y-1.5">
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex items-center gap-1.5 font-semibold text-amber-300">
-                {player.clinicalStatus === 'Lesión' ? (
-                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                ) : (
-                  <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                )}
-                {player.injuryData.diagnosis}
-              </span>
-              <span className="font-mono text-[11px] text-slate-300 shrink-0">
-                Alta est. {formatShortDateEs(player.injuryData.returnDate)}
-              </span>
+        {/* Pending Survey Reminder Alert — disappears automatically once all scheduled tests are answered */}
+        {pendingForDate.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>Pendiente por responder ({formatShortDateEs(selectedDate)}):</span>
             </div>
-            <p className="text-[11px] text-slate-300 leading-relaxed">{player.injuryData.notes}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {pendingForDate.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onOpenTest(item.instrument, selectedDate)}
+                  className="min-h-[36px] px-3 py-1 rounded-lg bg-[#C58F24] hover:bg-[#b5811d] text-[#0B0D11] text-[11px] font-bold transition-colors"
+                >
+                  Responder: {PLAYER_TEST_GUIDE[item.instrument].friendlyTitle}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </section>
 
-      {/* Medical Date Scroller */}
-      <section className="space-y-2">
-        <div className="flex items-center justify-between px-0.5">
-          <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-[#C58F24]" />
-            Fecha de Respuesta
-          </span>
-          <span className="text-[11px] font-mono text-slate-500">
-            {formatShortDateEs(selectedDate)}
-          </span>
-        </div>
+      {/* Simple 3-Discipline Segmented Switcher */}
+      <div
+        role="tablist"
+        aria-label="Secciones de bienestar"
+        className="grid grid-cols-3 gap-1.5 bg-white border border-slate-200 p-1 rounded-2xl"
+      >
+        {(
+          [
+            { key: 'tests', label: 'Tests y Mente', icon: Brain },
+            { key: 'nutrition', label: 'Nutrición', icon: Utensils },
+            { key: 'kinesio', label: 'Kinesiología', icon: Stethoscope },
+          ] as {
+            key: PlayerMedSection;
+            label: string;
+            icon: React.ComponentType<{ className?: string }>;
+          }[]
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = section === tab.key;
+          const showPendingDot = tab.key === 'tests' && pendingForDate.length > 0;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setSection(tab.key)}
+              className={`min-h-[44px] rounded-xl px-2 py-2 flex flex-col items-center justify-center gap-0.5 transition-colors relative ${
+                active
+                  ? 'bg-[#0B0D11] text-[#F3D27A]'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <div className="relative">
+                <Icon className="w-4 h-4" />
+                {showPendingDot && (
+                  <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-400 text-[#0B0D11] font-mono text-[9px] font-bold flex items-center justify-center">
+                    {pendingForDate.length}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-bold leading-none whitespace-nowrap">
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-          {days.map((d) => {
-            const active = d.iso === selectedDate;
-            const isToday = d.iso === TODAY;
-            const req = getScheduledTestsForDate(scheduledMedTests, d.iso, player.id);
-            const done = req.filter((t) => hasPlayerAnsweredTestOnDate(player, t.instrument, d.iso)).length;
-            const allDone = req.length > 0 && done === req.length;
+      {/* SECTION 1: PSICOLOGÍA DEPORTIVA & CUESTIONARIOS */}
+      {section === 'tests' && (
+        <div className="space-y-4">
+          {/* Date Scroller for Questionnaires */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-[#C58F24]" />
+                Fecha de Respuesta
+              </span>
+              <span className="text-[11px] font-mono text-slate-500">
+                {formatShortDateEs(selectedDate)}
+              </span>
+            </div>
 
-            return (
-              <button
-                key={d.iso}
-                type="button"
-                onClick={() => onSelectDate(d.iso)}
-                className={`min-w-[54px] min-h-[60px] rounded-xl px-2 py-2 flex flex-col items-center justify-between border transition-colors shrink-0 ${
-                  active
-                    ? 'bg-[#0B0D11] text-white border-[#0B0D11]'
-                    : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
-                }`}
-              >
-                <span
-                  className={`text-[10px] font-semibold uppercase ${
-                    active ? 'text-[#F3D27A]' : isToday ? 'text-[#C58F24]' : 'text-slate-400'
-                  }`}
-                >
-                  {isToday ? 'Hoy' : d.dayName}
-                </span>
-                <span className="font-mono text-sm font-bold tabular-nums">{d.dayNum}</span>
-                <span
-                  className={`text-[9px] font-mono font-bold tabular-nums ${
-                    allDone
-                      ? active
-                        ? 'text-emerald-300'
-                        : 'text-emerald-600'
-                      : active
-                        ? 'text-slate-300'
-                        : 'text-slate-400'
-                  }`}
-                >
-                  {done}/{req.length}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+              {days.map((d) => {
+                const active = d.iso === selectedDate;
+                const isToday = d.iso === TODAY;
+                const req = getScheduledTestsForDate(scheduledMedTests, d.iso, player.id);
+                const done = req.filter((t) =>
+                  hasPlayerAnsweredTestOnDate(player, t.instrument, d.iso)
+                ).length;
+                const allDone = req.length > 0 && done === req.length;
 
-      {/* Interactive Medical Questionnaires (ONLY interactive write section) */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
-          <div>
-            <h3 className="font-display text-sm font-bold text-slate-900 tracking-tight">
-              Cuestionarios Médicos
-            </h3>
-            <p className="text-[11px] text-slate-500">
-              Acceso directo · tus respuestas llegan al Kinesiólogo
-            </p>
-          </div>
-          <ClipboardCheck className="w-4 h-4 text-[#C58F24]" />
-        </div>
-
-        <div className="space-y-2.5">
-          {MEDICAL_INSTRUMENTS.map((inst) => {
-            const answeredOnDate = hasPlayerAnsweredTestOnDate(player, inst.key, selectedDate);
-            const isScheduledToday = scheduledKeys.has(inst.key);
-            const summary = getLatestSummary(player, inst.key);
-            const toneColor =
-              summary.tone === 'good'
-                ? 'text-emerald-700'
-                : summary.tone === 'warn'
-                  ? 'text-amber-700'
-                  : summary.tone === 'alert'
-                    ? 'text-rose-700'
-                    : 'text-slate-500';
-
-            return (
-              <article
-                key={inst.key}
-                className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold">
-                      {answeredOnDate ? (
-                        <span className="flex items-center gap-1 text-emerald-700">
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                          Respondido ({formatShortDateEs(selectedDate)})
-                        </span>
-                      ) : isScheduledToday ? (
-                        <span className="flex items-center gap-1 text-amber-700">
-                          <Clock className="w-3.5 h-3.5 shrink-0" />
-                          Programado · Pendiente
-                        </span>
-                      ) : (
-                        <span className="text-slate-500">Disponible bajo demanda</span>
-                      )}
-                    </div>
-                    <h4 className="font-display text-base font-bold text-slate-900 mt-0.5">
-                      {inst.name}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">{inst.measures}</p>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                      {summary.value}
-                    </div>
-                    <div className={`text-[10px] font-medium ${toneColor}`}>
-                      {summary.meta || inst.when}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                  <div className="min-w-0">
-                    <div className={`text-xs font-medium truncate ${toneColor}`}>
-                      {summary.interpretation}
-                    </div>
-                    <div className="text-[10px] text-slate-400">{inst.scale}</div>
-                  </div>
+                return (
                   <button
+                    key={d.iso}
                     type="button"
-                    onClick={() => onOpenTest(inst.key, selectedDate)}
-                    className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
-                      answeredOnDate
-                        ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
-                        : 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
+                    onClick={() => onSelectDate(d.iso)}
+                    className={`min-w-[54px] min-h-[60px] rounded-xl px-2 py-2 flex flex-col items-center justify-between border transition-colors shrink-0 ${
+                      active
+                        ? 'bg-[#0B0D11] text-white border-[#0B0D11]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    {answeredOnDate ? 'Actualizar' : 'Responder'}
+                    <span
+                      className={`text-[10px] font-semibold uppercase ${
+                        active ? 'text-[#F3D27A]' : isToday ? 'text-[#C58F24]' : 'text-slate-400'
+                      }`}
+                    >
+                      {isToday ? 'Hoy' : d.dayName}
+                    </span>
+                    <span className="font-mono text-sm font-bold tabular-nums">{d.dayNum}</span>
+                    <span
+                      className={`text-[9px] font-mono font-bold tabular-nums ${
+                        allDone
+                          ? active
+                            ? 'text-emerald-300'
+                            : 'text-emerald-600'
+                          : active
+                            ? 'text-slate-300'
+                            : 'text-slate-400'
+                      }`}
+                    >
+                      {done}/{req.length}
+                    </span>
                   </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Scheduled Physical Tests on Selected Date */}
-      {physScheduledForDay.length > 0 && (
-        <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
-            <Timer className="w-4 h-4 text-[#C58F24]" />
-            Evaluaciones Físicas del Día
-          </div>
-          {physScheduledForDay.map((pt) => (
-            <div
-              key={pt.id}
-              className="rounded-xl bg-slate-50 border border-slate-200/70 p-3 space-y-1"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-900">{pt.testName}</span>
-                <span className="font-mono text-[11px] text-[#9A6B16]">{pt.time}</span>
-              </div>
-              <p className="text-[11px] text-slate-600">{pt.notes}</p>
-              <div className="text-[10px] text-slate-500">Evaluador: {pt.evaluator}</div>
+                );
+              })}
             </div>
-          ))}
-        </section>
-      )}
+          </section>
 
-      {/* Kinesiología / Recovery Sessions */}
-      {kinesioForDay.length > 0 && (
-        <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
-              <Stethoscope className="w-4 h-4 text-[#C58F24]" />
-              Kinesiología y Recuperación
-            </div>
-            <span className="text-[11px] font-mono text-slate-500">
-              {formatShortDateEs(selectedDate)}
-            </span>
-          </div>
-
-          {kinesioForDay.map((ks) => (
-            <div
-              key={ks.id}
-              className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
-            >
+          {/* Interactive Medical Questionnaires */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between px-0.5">
               <div>
-                <div className="text-[11px] font-semibold text-[#9A6B16]">
-                  {ks.phase} · {ks.turn}
-                </div>
-                <div className="text-xs font-bold text-slate-900 mt-0.5">{ks.title}</div>
-                <div className="text-[11px] text-slate-500">{ks.kinesiologist}</div>
+                <h3 className="font-display text-sm font-bold text-slate-900 tracking-tight">
+                  Tus Cuestionarios Rápidos
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  Psicología y Bienestar · ayudan al profe a cuidarte mejor
+                </p>
               </div>
-
-              {/* Visual EVA Pain Pre -> Post comparison */}
-              <div className="rounded-lg bg-white border border-slate-200 p-2.5">
-                <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1.5">
-                  <span>Dolor percibido (EVA 0–10)</span>
-                  <span className="font-mono font-bold text-slate-900 tabular-nums">
-                    Pre {ks.painPre} → Post {ks.painPost}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full bg-amber-500 rounded-full"
-                        style={{ width: `${ks.painPre * 10}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                      <div
-                        className="h-full bg-emerald-600 rounded-full"
-                        style={{ width: `${ks.painPost * 10}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <ul className="space-y-1.5">
-                {ks.activities.map((act, i) => (
-                  <li key={i} className="text-xs text-slate-700 flex items-start justify-between gap-2">
-                    <span className="min-w-0">
-                      <span className="font-semibold text-slate-900">{act.exercise}</span>
-                      <span className="block text-[11px] text-slate-500">{act.description}</span>
-                    </span>
-                    <span className="font-mono text-[11px] font-semibold text-slate-700 shrink-0">
-                      {act.measureValue}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <ClipboardCheck className="w-4 h-4 text-[#C58F24]" />
             </div>
-          ))}
-        </section>
+
+            <div className="space-y-2.5">
+              {MEDICAL_INSTRUMENTS.map((inst) => {
+                const guide = PLAYER_TEST_GUIDE[inst.key];
+                const answeredOnDate = hasPlayerAnsweredTestOnDate(player, inst.key, selectedDate);
+                const isScheduledToday = scheduledKeys.has(inst.key);
+                const scheduleRule = getScheduleForInstrument(scheduledMedTests, inst.key, player.id);
+                const activeFreq = scheduleRule?.frequency || inst.defaultFrequency;
+                const nextDueIso = scheduleRule
+                  ? getNextScheduledDate(scheduleRule, selectedDate)
+                  : selectedDate;
+                const summary = getLatestSummary(player, inst.key);
+                const toneColor =
+                  summary.tone === 'good'
+                    ? 'text-emerald-700'
+                    : summary.tone === 'warn'
+                      ? 'text-amber-700'
+                      : summary.tone === 'alert'
+                        ? 'text-rose-700'
+                        : 'text-slate-500';
+
+                return (
+                  <article
+                    key={inst.key}
+                    className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div
+                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${guide.iconBg}`}
+                        >
+                          {renderInstrumentIcon(inst.key)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
+                            <span className="text-[#9A6B16]">{guide.timing}</span>
+                            <span className="text-slate-300" aria-hidden="true">
+                              ·
+                            </span>
+                            {answeredOnDate ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-700">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                Respondido
+                              </span>
+                            ) : isScheduledToday ? (
+                              <span className="inline-flex items-center gap-1 text-amber-700">
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                Pendiente
+                              </span>
+                            ) : (
+                              <span className="text-slate-500">
+                                Próximo: {formatShortDateEs(nextDueIso)}
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="font-display text-base font-bold text-slate-900 mt-0.5 leading-snug">
+                            {guide.friendlyTitle}
+                          </h4>
+                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                            {guide.friendlyDesc}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                          {summary.value}
+                        </div>
+                        <div className={`text-[10px] font-medium ${toneColor}`}>
+                          {summary.meta || activeFreq}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <div className="min-w-0">
+                        <div className={`text-xs font-medium truncate ${toneColor}`}>
+                          {summary.interpretation}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {inst.name} · {activeFreq}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onOpenTest(inst.key, selectedDate)}
+                        className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                          answeredOnDate
+                            ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
+                            : isScheduledToday
+                              ? 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
+                        }`}
+                      >
+                        {answeredOnDate ? 'Cambiar' : isScheduledToday ? 'Responder' : 'Completar'}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Simple Player Focus Routine Card (No confidential staff notes) */}
+          <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-violet-50 border border-violet-200/80 text-violet-700 flex items-center justify-center">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    Tu Rutina de Enfoque Mental
+                  </h3>
+                  <p className="text-[11px] text-slate-500">Para entrenar y jugar tranquilo</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-violet-50/70 border border-violet-200/80 p-3 space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-violet-700">
+                Hábito asignado
+              </div>
+              <div className="text-sm font-bold text-slate-900">{focusRoutine}</div>
+              <p className="text-xs text-slate-700 leading-relaxed pt-0.5">{playerFocusTip}</p>
+            </div>
+          </section>
+        </div>
       )}
 
-      {/* Physical Benchmarks (Read-Only) */}
-      {latestPhysical && (
-        <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-display text-sm font-bold text-slate-900">
-                Última Batería Física
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                {formatShortDateEs(latestPhysical.date)} · {latestPhysical.evaluator}
-              </p>
+      {/* SECTION 2: NUTRICIÓN DEPORTIVA SIMPLIFICADA */}
+      {section === 'nutrition' && (
+        <div className="space-y-4">
+          {/* Visual Plate of the Day */}
+          <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#9A6B16]">
+                  Tu Plato de Hoy
+                </div>
+                <h3 className="font-display text-base font-bold text-slate-900 mt-0.5">
+                  {nutritionPlan.preset.label}
+                </h3>
+              </div>
+              <Utensils className="w-4 h-4 text-[#C58F24] shrink-0 mt-1" />
             </div>
-            <Activity className="w-4 h-4 text-slate-400" />
-          </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 uppercase">30m Sprint</div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums mt-0.5">
-                {latestPhysical.sprint30}s
+            <p className="text-xs text-slate-600 leading-relaxed">{nutritionPlan.playerTip}</p>
+
+            {/* 3-Color Plate Bar */}
+            <div className="space-y-2">
+              <div className="h-4 w-full rounded-full overflow-hidden flex bg-slate-100 border border-slate-200/80">
+                <div
+                  className="bg-amber-400 h-full"
+                  style={{ width: `${nutritionPlan.preset.plate.carb}%` }}
+                  title={`Carbohidratos ${nutritionPlan.preset.plate.carb}%`}
+                />
+                <div
+                  className="bg-rose-500 h-full"
+                  style={{ width: `${nutritionPlan.preset.plate.prot}%` }}
+                  title={`Proteína ${nutritionPlan.preset.plate.prot}%`}
+                />
+                <div
+                  className="bg-emerald-500 h-full"
+                  style={{ width: `${nutritionPlan.preset.plate.veg}%` }}
+                  title={`Verduras y frutas ${nutritionPlan.preset.plate.veg}%`}
+                />
               </div>
-            </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 uppercase">Yo-Yo IR1</div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums mt-0.5">
-                {latestPhysical.yoyo}
-              </div>
-            </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 uppercase">Salto CMJ</div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums mt-0.5">
-                {latestPhysical.cmj} cm
-              </div>
-            </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 uppercase">Agilidad</div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums mt-0.5">
-                {latestPhysical.agility}s
-              </div>
-            </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-              <div className="text-[10px] text-slate-500 uppercase">% Grasa</div>
-              <div className="font-mono text-sm font-bold text-slate-900 tabular-nums mt-0.5">
-                {latestPhysical.fat}%
-              </div>
-            </div>
-            {latestPhysical.extras[0] && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-2.5 text-center">
-                <div className="text-[10px] text-slate-500 uppercase truncate">
-                  {latestPhysical.extras[0].name}
+
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className="rounded-xl bg-amber-50 border border-amber-200/80 p-2">
+                  <div className="font-mono text-sm font-bold text-amber-900 tabular-nums">
+                    {nutritionPlan.preset.plate.carb}%
+                  </div>
+                  <div className="text-[10px] font-semibold text-amber-800">Energía</div>
+                  <div className="text-[9px] text-slate-500">Arroz, pasta, pan</div>
                 </div>
-                <div className="font-mono text-sm font-bold text-slate-900 tabular-nums mt-0.5">
-                  {latestPhysical.extras[0].value}
+                <div className="rounded-xl bg-rose-50 border border-rose-200/80 p-2">
+                  <div className="font-mono text-sm font-bold text-rose-900 tabular-nums">
+                    {nutritionPlan.preset.plate.prot}%
+                  </div>
+                  <div className="text-[10px] font-semibold text-rose-800">Músculo</div>
+                  <div className="text-[9px] text-slate-500">Pollo, huevo, atún</div>
                 </div>
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 p-2">
+                  <div className="font-mono text-sm font-bold text-emerald-900 tabular-nums">
+                    {nutritionPlan.preset.plate.veg}%
+                  </div>
+                  <div className="text-[10px] font-semibold text-emerald-800">Defensas</div>
+                  <div className="text-[9px] text-slate-500">Frutas y verduras</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Simple Before / During / After Guide */}
+            <div className="space-y-2 pt-1">
+              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Antes de entrenar
+                </div>
+                <p className="text-xs text-slate-800 mt-0.5 leading-relaxed">
+                  {nutritionPlan.preTip}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Durante la sesión
+                </div>
+                <p className="text-xs text-slate-800 mt-0.5 leading-relaxed">
+                  {nutritionPlan.duringTip}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Después (recuperación)
+                </div>
+                <p className="text-xs text-slate-800 mt-0.5 leading-relaxed">
+                  {nutritionPlan.postTip}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Interactive Daily Water Tracker */}
+          <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center">
+                  <Droplets className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    Tu Agua de Hoy
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Meta diaria: <strong className="font-mono">{nutritionPlan.hydrationGoalL} L</strong> ({targetGlasses} vasos)
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="font-mono text-base font-bold text-sky-700 tabular-nums">
+                  {litersConsumed} L
+                </div>
+                <div className="text-[10px] font-mono text-slate-500 tabular-nums">
+                  {glassesToday} vasos
+                </div>
+              </div>
+            </div>
+
+            <div className="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-200 ${
+                  waterPct >= 100 ? 'bg-emerald-500' : 'bg-sky-500'
+                }`}
+                style={{ width: `${waterPct}%` }}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => updateGlasses(-1)}
+                disabled={glassesToday === 0}
+                className="min-h-[44px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-800 text-xs font-bold flex items-center gap-1 transition-colors"
+              >
+                <Minus className="w-4 h-4" />
+                <span>-1 vaso</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateGlasses(1)}
+                className="flex-1 min-h-[44px] px-4 rounded-xl bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Sumar 1 vaso (250 ml)</span>
+              </button>
+            </div>
+
+            <p className="text-[11px] text-slate-600 bg-sky-50/70 border border-sky-100 rounded-xl px-3 py-2 leading-snug">
+              <strong className="text-sky-900">Tip rápido:</strong> {nutritionPlan.electrolytes}. Si tu orina sale clarita, estás bien hidratado.
+            </p>
+          </section>
+
+          {/* Active Supplements (only if assigned by nutritionist) */}
+          {activeSupplements.length > 0 && (
+            <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
+                <Pill className="w-4 h-4 text-[#C58F24]" />
+                Suplementación Indicada
+              </div>
+              <div className="space-y-2">
+                {activeSupplements.map((sup) => (
+                  <div
+                    key={sup.id}
+                    className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-900">{sup.name}</div>
+                      <div className="text-[11px] text-slate-600 mt-0.5">
+                        {sup.timing}
+                        {sup.notes ? ` · ${sup.notes}` : ''}
+                      </div>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-[#9A6B16] shrink-0">
+                      {sup.dose}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* SECTION 3: ÁREA DE KINESIOLOGÍA Y RECUPERACIÓN */}
+      {section === 'kinesio' && (
+        <div className="space-y-4">
+          {/* Clinical Status & Active Rehab Card */}
+          <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div
+                  className={`w-8 h-8 rounded-xl flex items-center justify-center border ${
+                    isOptimal
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : player.clinicalStatus === 'Lesión'
+                        ? 'bg-rose-50 border-rose-200 text-rose-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-700'
+                  }`}
+                >
+                  {isOptimal ? (
+                    <CheckCircle2 className="w-4 h-4" />
+                  ) : (
+                    <ShieldAlert className="w-4 h-4" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-slate-900">
+                    Estado Kinésico: {player.clinicalStatus}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {isOptimal
+                      ? 'Sin restricciones médicas activas'
+                      : player.injuryData.diagnosis || 'Seguimiento kinésico activo'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {!isOptimal && player.injuryData.diagnosis && (
+              <div className="rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-bold text-amber-950">{player.injuryData.diagnosis}</span>
+                  {player.injuryData.returnDate && (
+                    <span className="font-mono text-[11px] text-amber-900 shrink-0">
+                      Alta est. {formatShortDateEs(player.injuryData.returnDate)}
+                    </span>
+                  )}
+                </div>
+                {player.injuryData.notes && (
+                  <p className="text-[11px] text-amber-950/90 leading-relaxed">
+                    {player.injuryData.notes}
+                  </p>
+                )}
               </div>
             )}
-          </div>
-          {latestPhysical.notes && (
-            <p className="text-[11px] text-slate-600">{latestPhysical.notes}</p>
-          )}
-        </section>
+
+            {rehabGoal && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-slate-700">Meta semanal de recuperación</span>
+                  {typeof rehabPct === 'number' && (
+                    <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                      {rehabPct}% cumplimiento
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-800">{rehabGoal}</p>
+              </div>
+            )}
+          </section>
+
+          {/* Kinesiología & Recovery Sessions for Selected Date */}
+          <section className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-900 uppercase tracking-wider">
+                <Stethoscope className="w-4 h-4 text-[#C58F24]" />
+                Sesiones de Kinesiología
+              </div>
+              <span className="text-[11px] font-mono text-slate-500">
+                {formatShortDateEs(selectedDate)}
+              </span>
+            </div>
+
+            {kinesioForDay.length > 0 ? (
+              <div className="space-y-3">
+                {kinesioForDay.map((ks) => (
+                  <div
+                    key={ks.id}
+                    className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
+                  >
+                    <div>
+                      <div className="text-[11px] font-semibold text-[#9A6B16]">
+                        {ks.phase} · {ks.turn}
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 mt-0.5">{ks.title}</div>
+                      <div className="text-[11px] text-slate-500">{ks.kinesiologist}</div>
+                    </div>
+
+                    {/* Visual EVA Pain Pre -> Post comparison */}
+                    <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                      <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1.5">
+                        <span>Dolor percibido (EVA 0–10)</span>
+                        <span className="font-mono font-bold text-slate-900 tabular-nums">
+                          Pre {ks.painPre} → Post {ks.painPost}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full bg-amber-500 rounded-full"
+                            style={{ width: `${ks.painPre * 10}%` }}
+                          />
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                          <div
+                            className="h-full bg-emerald-600 rounded-full"
+                            style={{ width: `${ks.painPost * 10}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <ul className="space-y-2">
+                      {ks.activities.map((act, i) => (
+                        <li
+                          key={i}
+                          className="text-xs text-slate-700 rounded-lg bg-white border border-slate-200/70 p-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="min-w-0">
+                              <span className="font-semibold text-slate-900">{act.exercise}</span>
+                              {act.description && (
+                                <span className="block text-[11px] text-slate-500 mt-0.5">
+                                  {act.description}
+                                </span>
+                              )}
+                            </span>
+                            <span className="font-mono text-[11px] font-semibold text-slate-700 shrink-0 tabular-nums">
+                              {act.measureValue}
+                            </span>
+                          </div>
+                          <KinesioActivityVideo url={act.videoUrl} title={act.exercise} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-4 text-center">
+                <p className="text-xs text-slate-600">
+                  No tienes sesiones de kinesiología para el {formatShortDateEs(selectedDate)}.
+                </p>
+              </div>
+            )}
+
+            {/* Quick jump list for any scheduled kinesio sessions */}
+            {allKinesioSessions.length > 0 && (
+              <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                <div className="text-[11px] font-semibold text-slate-500">
+                  Todas tus sesiones programadas ({allKinesioSessions.length})
+                </div>
+                {allKinesioSessions.map((ks) => (
+                  <button
+                    key={ks.id}
+                    type="button"
+                    onClick={() => onSelectDate(ks.date)}
+                    className={`w-full min-h-[44px] rounded-xl px-3 py-2 text-left flex items-center justify-between gap-2 border transition-colors ${
+                      ks.date === selectedDate
+                        ? 'bg-[#0B0D11] text-white border-[#0B0D11]'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-900 border-slate-200/70'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div
+                        className={`text-[10px] font-mono font-semibold ${
+                          ks.date === selectedDate ? 'text-[#F3D27A]' : 'text-[#9A6B16]'
+                        }`}
+                      >
+                        {formatShortDateEs(ks.date)} · {ks.turn}
+                      </div>
+                      <div className="text-xs font-semibold truncate">{ks.title}</div>
+                    </div>
+                    <span
+                      className={`text-[11px] font-semibold shrink-0 ${
+                        ks.date === selectedDate ? 'text-[#F3D27A]' : 'text-slate-500'
+                      }`}
+                    >
+                      Ver →
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </div>
   );

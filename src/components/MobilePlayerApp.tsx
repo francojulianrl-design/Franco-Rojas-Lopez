@@ -42,6 +42,12 @@ interface MobilePlayerAppProps {
   onOpenTest: (instrument: MedicalInstrumentKey, dateIso: string) => void;
   onCloseTest: () => void;
   onSubmitTest: (payload: MedicalSubmissionPayload) => void;
+  onSendNewMessage: (payload: {
+    recipient: string;
+    subject: string;
+    text: string;
+  }) => number | string;
+  onReplyMessage: (msgId: number | string, text: string) => void;
 }
 
 const NAV_ITEMS: {
@@ -70,6 +76,8 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
   onOpenTest,
   onCloseTest,
   onSubmitTest,
+  onSendNewMessage,
+  onReplyMessage,
 }) => {
   const scheduledToday = getScheduledTestsForDate(state.scheduledMedTests, TODAY, player.id);
   const pendingToday = scheduledToday.filter(
@@ -124,13 +132,20 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
       {/* Scrollable Viewport Body */}
       <main className="flex-1 overflow-y-auto px-3.5 pt-3.5 scroll-smooth">
         {activeTab === 'overview' && (
-          <OverviewTab player={player} onGoToMedical={() => onSelectTab('tests')} />
+          <OverviewTab
+            player={player}
+            scheduledMedTests={state.scheduledMedTests}
+            teamNutritionPlan={state.teamNutritionPlan}
+            onGoToMedical={() => onSelectTab('tests')}
+            onOpenTest={onOpenTest}
+          />
         )}
         {activeTab === 'training' && (
           <TrainingTab
             player={player}
             groupTrainings={state.groupTrainings}
             scheduledMatches={state.scheduledMatches}
+            scheduledPhysicalTests={state.scheduledPhysicalTests}
             selectedDate={selectedDate}
             onSelectDate={onSelectDate}
           />
@@ -139,8 +154,8 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
           <MedicalTab
             player={player}
             scheduledMedTests={state.scheduledMedTests}
-            scheduledPhysicalTests={state.scheduledPhysicalTests}
             groupRecoverySessions={state.groupRecoverySessions}
+            teamNutritionPlan={state.teamNutritionPlan}
             selectedDate={selectedDate}
             onSelectDate={onSelectDate}
             onOpenTest={onOpenTest}
@@ -151,7 +166,14 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
           <MessagesTab
             player={player}
             messages={state.messages}
-            onGoToMedical={() => onSelectTab('tests')}
+            staffContacts={state.staffContacts}
+            scheduledMatches={state.scheduledMatches}
+            playedMatches={state.playedMatches}
+            scheduledMedTests={state.scheduledMedTests}
+            onSendNewMessage={onSendNewMessage}
+            onReplyMessage={onReplyMessage}
+            onOpenTest={onOpenTest}
+            onGoToNextMatch={() => onSelectTab('nextmatch')}
           />
         )}
         {activeTab === 'performance' && <PerformanceTab player={player} />}

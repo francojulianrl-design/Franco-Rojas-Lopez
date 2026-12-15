@@ -39,8 +39,9 @@
         renderAreaMedicaView();
       }
       const msgs = document.getElementById('viewMensajes');
-      if (msgs && msgs.classList.contains('active-flex') && typeof renderMessageList === 'function') {
-        renderMessageList();
+      if (msgs && msgs.classList.contains('active-flex')) {
+        if (typeof updateOpponentBanner === 'function') updateOpponentBanner();
+        if (typeof renderMessageList === 'function') renderMessageList();
         if (typeof renderReader === 'function') renderReader();
       }
       const plant = document.getElementById('viewPlantilla');
@@ -50,6 +51,18 @@
       const pCard = document.getElementById('playerCardView');
       if (pCard && pCard.style.display === 'flex' && typeof renderPlayerCard === 'function') {
         renderPlayerCard();
+      }
+      const partido = document.getElementById('viewPartido');
+      if (partido && partido.classList.contains('active-flex') && typeof renderPartidoView === 'function') {
+        renderPartidoView();
+      }
+      const comp = document.getElementById('viewCompeticiones');
+      if (comp && comp.classList.contains('active-flex') && typeof renderCompeticionesView === 'function') {
+        renderCompeticionesView();
+      }
+      const cal = document.getElementById('viewCalendario');
+      if (cal && cal.classList.contains('active-flex') && typeof renderCalendarioView === 'function') {
+        renderCalendarioView();
       }
     } catch (e) {
       // ignore UI refresh timing issues
@@ -114,31 +127,6 @@
 
     if (!entry) return false;
     player.medicalAssessments[inst] = [...list.filter((x) => x.date !== entry.date), entry];
-
-    // Also add notification message in DT Inbox if not already added
-    const msgId = 'mob_msg_' + resp.id;
-    const alreadyMsg = (appState.messages || []).some((m) => String(m.id) === msgId);
-    if (!alreadyMsg) {
-      appState.messages.unshift({
-        id: msgId,
-        folder: 'inbox',
-        type: 'individual',
-        unread: true,
-        playerId: player.id,
-        sender: `#${player.number} ${player.name} (App Móvil)`,
-        recipients: 'Marcos Videla (Kinesiólogo)',
-        date: `${resp.date} ${resp.time || ''}`.trim(),
-        subject: `Respuesta Test Móvil (${inst.toUpperCase()}): ${resp.summaryText}`,
-        thread: [
-          {
-            author: `#${player.number} ${player.name}`,
-            mine: false,
-            time: resp.time || resp.date,
-            text: `Test enviado desde la App Móvil del Jugador (${resp.date}):\n${resp.summaryText}`,
-          },
-        ],
-      });
-    }
     return true;
   }
 
@@ -165,6 +153,180 @@
           showToast(data.notifyToast);
         }
       }
+      return;
+    }
+
+    function hasDuplicateMessageInDt(candidateId, sender, subject, body) {
+      if (!Array.isArray(appState.messages)) return false;
+      const cid = String(candidateId || '');
+      const tsMatch = cid.match(/^cm_\d+_(\d+)$/);
+      const baseSubj = String(subject || '').replace(/^re:\s*/i, '').trim().toLowerCase();
+      const sdr = String(sender || '').trim().toLowerCase();
+      const txt = String(body || '').trim().toLowerCase();
+
+      return appState.messages.some((m) => {
+        const mid = String(m.id || '');
+        if (cid && mid === cid) return true;
+        if (tsMatch && mid === tsMatch[1]) return true;
+        const mTsMatch = mid.match(/^cm_\d+_(\d+)$/);
+        if (mTsMatch && cid === mTsMatch[1]) return true;
+
+        const mBaseSubj = String(m.subject || '').replace(/^re:\s*/i, '').trim().toLowerCase();
+        if (mBaseSubj !== baseSubj) return false;
+        const thread = Array.isArray(m.thread) ? m.thread : [];
+        return thread.some(
+          (t) =>
+            String(t.author || '').trim().toLowerCase() === sdr &&
+            String(t.text || '').trim().toLowerCase() === txt
+        );
+      });
+    }
+
+    if (data.type === 'FI_MOBILE_MESSAGE_CREATE' && data.message) {
+      if (typeof appState === 'undefined' || !appState) return;
+      if (!Array.isArray(appState.messages)) appState.messages = [];
+      const incoming = data.message;
+      const firstBody = incoming.thread && incoming.thread[0] ? incoming.thread[0].text : '';
+      if (!hasDuplicateMessageInDt(incoming.id, incoming.sender, incoming.subject, firstBody)) {
+        appState.messages.unshift(incoming);
+        if (typeof originalSaveState === 'function') originalSaveState();
+        refreshActiveDtViews();
+        if (data.notifyToast && typeof showToast === 'function') {
+          showToast(data.notifyToast);
+        }
+      }
+      return;
+    }
+
+    if (data.type === 'FI_MOBILE_MESSAGE_REPLY' && data.msgId !== undefined && data.reply) {
+      if (typeof appState === 'undefined' || !appState || !Array.isArray(appState.messages)) return;
+      const target = appState.messages.find((m) => String(m.id) === String(data.msgId));
+      if (!target) return;
+      if (!Array.isArray(target.thread)) target.thread = [];
+      const dup = target.thread.some(
+        (t) =>
+          t.author === data.reply.author &&
+          t.time === data.reply.time &&
+          t.text === data.reply.text
+      );
+      if (!dup) {
+        target.folder = 'inbox';
+        target.unread = true;
+        target.date = data.dateLabel || target.date;
+        target.thread.push(data.reply);
+        if (typeof originalSaveState === 'function') originalSaveState();
+        refreshActiveDtViews();
+        if (data.notifyToast && typeof showToast === 'function') {
+          showToast(data.notifyToast);
+        }
+      }
+      return;
+    }
+
+    if (data.type === 'FI_MOBILE_MESSAGES_BATCH' && Array.isArray(data.messages)) {
+      if (typeof appState === 'undefined' || !appState) return;
+      if (!Array.isArray(appState.messages)) appState.messages = [];
+      let changed = false;
+      data.messages.forEach((docMsg) => {
+        const cloudId = String(docMsg.id);
+        const subjLower = String(docMsg.subject || '').trim().toLowerCase();
+        if (
+          subjLower.startsWith('test médico') ||
+          subjLower.startsWith('respuesta test') ||
+          subjLower.startsWith('confirmación test')
+        ) {
+          return;
+        }
+        if (hasDuplicateMessageInDt(cloudId, docMsg.sender, docMsg.subject, docMsg.body)) return;
+        const isFromPlayer = /\(Jugador\)/i.test(docMsg.sender || '') || /^#\d+/.test(docMsg.sender || '');
+        appState.messages.unshift({
+          id: cloudId,
+          folder: isFromPlayer ? 'inbox' : 'sent',
+          type: Number(docMsg.playerId) === 0 ? 'group' : 'individual',
+          unread: isFromPlayer,
+          playerId: Number(docMsg.playerId) || undefined,
+          sender: docMsg.sender,
+          recipients: docMsg.recipients,
+          date: docMsg.dateLabel || 'Hoy',
+          subject: docMsg.subject,
+          thread: [
+            {
+              author: docMsg.sender,
+              mine: !isFromPlayer,
+              time: docMsg.dateLabel || 'Hoy',
+              text: docMsg.body,
+            },
+          ],
+        });
+        changed = true;
+      });
+      if (changed) {
+        if (typeof originalSaveState === 'function') originalSaveState();
+        refreshActiveDtViews();
+      }
+      return;
+    }
+
+    if (data.type === 'FI_MOBILE_MATCH_SAVE' && data.record) {
+      if (typeof appState === 'undefined' || !appState) return;
+      if (!Array.isArray(appState.playedMatches)) appState.playedMatches = [];
+      const record = data.record;
+      if (!appState.playedMatches.some((m) => String(m.id) === String(record.id))) {
+        appState.playedMatches.unshift(record);
+        (record.playerStats || []).forEach((ps) => {
+          const p = (appState.squad || []).find((x) => Number(x.id) === Number(ps.playerId));
+          if (!p) return;
+          if (!Array.isArray(p.matchLogs)) p.matchLogs = [];
+          if (!Array.isArray(p.history)) p.history = [];
+          const vs = ps.videoStats || { rec: 0, shotsOn: 0, shotsOff: 0, foulFavor: 0, foulContra: 0, zonesText: '' };
+          const posShort = typeof getPosObj === 'function' ? getPosObj(ps.posCode).short : ps.posCode;
+          const playerVideoNote = `Videoanálisis: Recup: ${vs.rec} • Tiros Arco: ${vs.shotsOn} • Desviados: ${vs.shotsOff} • Faltas (F/C): ${vs.foulFavor}/${vs.foulContra}${vs.zonesText ? ' • Zonas: ' + vs.zonesText : ''}`;
+          p.matchLogs.unshift({
+            id: `${record.id}_${p.id}`,
+            matchId: record.id,
+            date: record.date,
+            competition: record.competition,
+            opponent: record.rival,
+            posCode: ps.posCode,
+            minutes: ps.minutes,
+            goals: ps.goals,
+            assists: ps.assists,
+            yellow: ps.yellow,
+            red: ps.red,
+            coachRating: ps.coachRating,
+            analysisType: 'analyzed',
+            videoStats: vs,
+            notes: playerVideoNote,
+          });
+          p.history.unshift({
+            date: record.date,
+            type: 'stat',
+            category: `Partido Analizado • ${record.competition}`,
+            summary: `vs ${record.rival} (${record.goalsFor}-${record.goalsAgainst}) • ${posShort} — ${ps.minutes}' | G:${ps.goals} A:${ps.assists} | Nota DT: ${Number(ps.coachRating || 7).toFixed(1)}`,
+            note: playerVideoNote,
+          });
+        });
+        if (data.scheduledId && Array.isArray(appState.scheduledMatches)) {
+          appState.scheduledMatches = appState.scheduledMatches.filter(
+            (m) => String(m.id) !== String(data.scheduledId)
+          );
+        }
+        try {
+          if (typeof selectedPlayedMatchId !== 'undefined') {
+            selectedPlayedMatchId = record.id;
+          }
+        } catch (e) {
+          // ignore
+        }
+        if (typeof originalSaveState === 'function') originalSaveState();
+        if (typeof updateOpponentBanner === 'function') updateOpponentBanner();
+        refreshActiveDtViews();
+        broadcastFullState();
+        if (data.notifyToast && typeof showToast === 'function') {
+          showToast(data.notifyToast);
+        }
+      }
+      return;
     }
   });
 

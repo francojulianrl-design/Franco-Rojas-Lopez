@@ -3,8 +3,6 @@ import { motion } from 'motion/react';
 import {
   AlertCircle,
   ArrowRight,
-  ChevronDown,
-  ChevronUp,
   Cloud,
   CloudOff,
   Eye,
@@ -15,7 +13,7 @@ import {
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { Player, authenticatePlayer, getPosObj } from '../data/clubData';
+import { Player, authenticatePlayer } from '../data/clubData';
 import { FutbolInLogo } from './FutbolInLogo';
 import { KinesiologoSignature } from './KinesiologoSignature';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -45,7 +43,6 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
   const [code, setCode] = useState('');
   const [showCode, setShowCode] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showDemoList, setShowDemoList] = useState(false);
 
   useEffect(() => {
     if (prefill) {
@@ -117,16 +114,13 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
               <h2 className="font-display text-sm font-bold text-white tracking-[0.03em]">
                 Inicio de Sesión
               </h2>
-              <p className="text-[11px] text-slate-400 mt-0.5 tracking-[0.01em]">
-                Escribe tu nombre y tu clave del club (ej. 1902)
-              </p>
             </div>
             <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-[#F3D27A]/25 flex items-center justify-center shrink-0">
               <Lock className="w-4 h-4 text-[#F3D27A]" />
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-3.5" autoComplete="off" noValidate>
             {/* Full Name Field */}
             <div className="space-y-1.5">
               <label
@@ -140,25 +134,18 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
                 <input
                   id="playerNameInput"
                   type="text"
-                  list="squad-names-list"
-                  autoComplete="name"
+                  autoComplete="off"
                   value={fullName}
                   onChange={(e) => {
                     setFullName(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="Ej. Carlos Espí"
                   className="w-full min-h-[46px] pl-10 pr-3.5 rounded-xl bg-[#090B10] border border-white/12 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:bg-[#0B0E14] focus:border-[#F3D27A] focus:ring-2 focus:ring-[#F3D27A]/20 transition-all"
                 />
-                <datalist id="squad-names-list">
-                  {squad.map((p) => (
-                    <option key={p.id} value={p.name} />
-                  ))}
-                </datalist>
               </div>
             </div>
 
-            {/* Club Code Field (default 1902) */}
+            {/* Club Code Field */}
             <div className="space-y-1.5">
               <label
                 htmlFor="playerCodeInput"
@@ -171,13 +158,12 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
                 <input
                   id="playerCodeInput"
                   type={showCode ? 'text' : 'password'}
-                  autoComplete="current-password"
+                  autoComplete="off"
                   value={code}
                   onChange={(e) => {
                     setCode(e.target.value);
                     if (error) setError(null);
                   }}
-                  placeholder="Ej. 1902"
                   className="w-full min-h-[46px] pl-10 pr-12 rounded-xl bg-[#090B10] border border-white/12 font-mono text-sm tracking-wider text-white placeholder:tracking-normal placeholder:font-sans placeholder:text-slate-500 focus:outline-none focus:bg-[#0B0E14] focus:border-[#F3D27A] focus:ring-2 focus:ring-[#F3D27A]/20 transition-all"
                 />
                 <button
@@ -245,75 +231,31 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
           </div>
         </motion.div>
 
+        {/* Dedicated Mobile Coach Live Match Analysis Entry */}
+        {onOpenDtMode && (
+          <button
+            type="button"
+            onClick={onOpenDtMode}
+            className="w-full min-h-[48px] rounded-2xl bg-[#11151D] hover:bg-[#161C27] border border-[#F3D27A]/35 px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
+          >
+            <div className="min-w-0">
+              <div className="font-display text-xs font-bold text-[#F3D27A]">
+                Modo Cuerpo Técnico
+              </div>
+              <div className="text-[11px] text-slate-300 truncate">
+                Análisis de partido en vivo para celular
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#F3D27A] shrink-0" />
+          </button>
+        )}
+
         {/* In-App PWA Install Prompt */}
         <PWAInstallButton variant="mobile-card" />
 
-        {/* Collapsible Dark Squad Directory Helper */}
-        <div className="rounded-2xl bg-[#11151D] border border-white/10 overflow-hidden">
-          <button
-            type="button"
-            onClick={() => setShowDemoList((v) => !v)}
-            className="w-full min-h-[44px] px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-200 hover:bg-white/[0.04] transition-colors"
-          >
-            <span>Ver jugadores registrados (clave inicial: 1902)</span>
-            {showDemoList ? (
-              <ChevronUp className="w-4 h-4 text-slate-400" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-slate-400" />
-            )}
-          </button>
-
-          {showDemoList && (
-            <div className="px-3 pb-3 pt-1.5 border-t border-white/[0.08] space-y-1.5 max-h-52 overflow-y-auto">
-              {squad.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => {
-                    setFullName(p.name);
-                    setCode(p.accessCode);
-                    setError(null);
-                    setShowDemoList(false);
-                  }}
-                  className="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#090B10] hover:bg-white/[0.06] border border-white/[0.08] flex items-center justify-between text-left transition-colors"
-                >
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-white truncate">
-                      <span className="font-mono text-[#F3D27A] mr-1.5">#{p.number}</span>
-                      {p.name}
-                    </div>
-                    <div className="text-[10px] text-slate-400">
-                      {getPosObj(p.posCode).short} · {p.clinicalStatus}
-                    </div>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-[#F3D27A] bg-[#161B26] border border-white/10 px-2 py-1 rounded-lg shrink-0 tabular-nums">
-                    {p.accessCode}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Replay Intro & Discreet DT Access */}
+        {/* Replay Intro & Footer */}
         <div className="flex items-center justify-between px-1 text-[11px] text-slate-400">
-          <div className="flex items-center gap-2.5">
-            <span>Fútbol in · 2026</span>
-            {onOpenDtMode && (
-              <>
-                <span className="text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenDtMode}
-                  className="min-h-[36px] font-semibold text-slate-400 hover:text-[#F3D27A] transition-colors"
-                >
-                  Acceso DT
-                </button>
-              </>
-            )}
-          </div>
+          <span>Fútbol in · 2026</span>
           <button
             type="button"
             onClick={onReplaySplash}

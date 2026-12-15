@@ -17,12 +17,14 @@ import {
   Play,
   Shield,
   Smartphone,
+  Trash2,
   User,
   X,
 } from 'lucide-react';
 import {
   ClubMessage,
   ClubState,
+  DT_STORAGE_KEY,
   HooperEntry,
   MEDICAL_INSTRUMENTS,
   MedicalInstrumentKey,
@@ -43,6 +45,7 @@ import {
 } from './data/clubData';
 import {
   CloudMedicalResponseDoc,
+  CloudMessageDoc,
   CloudPlayerAccessDoc,
   CloudTrainingDoc,
   FirebaseUser,
@@ -50,22 +53,27 @@ import {
   isStaffAdminUser,
   onAuthStateChanged,
   saveCloudMedicalResponse,
+  saveCloudMessage,
   saveCloudPlayerAccessCode,
   saveCloudTraining,
   signInWithGoogleCloud,
   signOutGoogleCloud,
   subscribeCloudMedicalResponses,
+  subscribeCloudMessages,
   subscribeCloudPlayerAccess,
   subscribeCloudTrainings,
+  wipeCloudDatabase,
 } from './firebase';
 import { FutbolInLogo } from './components/FutbolInLogo';
 import { KinesiologoSignature } from './components/KinesiologoSignature';
 import { MobilePlayerApp } from './components/MobilePlayerApp';
+import { MobileCoachMatchApp } from './components/MobileCoachMatchApp';
 import { MedicalSubmissionPayload } from './components/MedicalTestSheet';
 import { SplashOverlay } from './components/SplashOverlay';
 import { PlayerLoginScreen } from './components/PlayerLoginScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { SavedPlayedMatchRecord } from './utils/liveMatchEngine';
 
 const TAB_GUIDE: {
   key: PlayerTabKey;
@@ -105,8 +113,8 @@ const TAB_GUIDE: {
   {
     key: 'messages',
     title: 'Mensajes',
-    subtitle: 'Avisos del cuerpo técnico y comprobantes automáticos de tests',
-    mode: 'Visualización',
+    subtitle: 'Envía y responde mensajes directos con el DT y cuerpo técnico',
+    mode: 'Interactivo',
     icon: Mail,
   },
   {
@@ -145,9 +153,12 @@ export default function App() {
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [cloudConnecting, setCloudConnecting] = useState<boolean>(false);
+  const [wipeModalOpen, setWipeModalOpen] = useState<boolean>(false);
+  const [wipingCloud, setWipingCloud] = useState<boolean>(false);
   const [cloudTrainings, setCloudTrainings] = useState<CloudTrainingDoc[]>([]);
   const [cloudMedicalResponses, setCloudMedicalResponses] = useState<CloudMedicalResponseDoc[]>([]);
   const [cloudPlayerAccess, setCloudPlayerAccess] = useState<CloudPlayerAccessDoc[]>([]);
+  const [cloudMessages, setCloudMessages] = useState<CloudMessageDoc[]>([]);
 
   // Player Mobile Session State
   const [loggedInPlayerId, setLoggedInPlayerId] = useState<number | null>(null);
@@ -211,12 +222,29 @@ export default function App() {
     []
   );
 
+  const pushMessagesToDtIframe = useCallback((docs: CloudMessageDoc[]) => {
+    const win = dtIframeRef.current?.contentWindow;
+    if (!win || docs.length === 0) return;
+    try {
+      win.postMessage(
+        {
+          type: 'FI_MOBILE_MESSAGES_BATCH',
+          messages: docs,
+        },
+        window.location.origin
+      );
+    } catch {
+      // ignore iframe not ready
+    }
+  }, []);
+
   // Subscribe to Firestore real-time collections when user is signed into Google Cloud
   useEffect(() => {
     if (!authReady || !firebaseUser || !firebaseUser.emailVerified) {
       setCloudTrainings([]);
       setCloudMedicalResponses([]);
       setCloudPlayerAccess([]);
+      setCloudMessages([]);
       return;
     }
 
@@ -247,12 +275,24 @@ export default function App() {
       }
     );
 
+    const unsubMessages = subscribeCloudMessages(
+      firebaseUser,
+      (docs) => {
+        setCloudMessages(docs);
+        pushMessagesToDtIframe(docs);
+      },
+      () => {
+        // optional cloud message sync
+      }
+    );
+
     return () => {
       unsubTrainings();
       unsubMedical();
       unsubAccess();
+      unsubMessages();
     };
-  }, [authReady, firebaseUser, showToast, pushMedicalResponsesToDtIframe]);
+  }, [authReady, firebaseUser, showToast, pushMedicalResponsesToDtIframe, pushMessagesToDtIframe]);
 
   // Listen for live state updates coming FROM the user's original DT web page (/dt-suite/index.html)
   useEffect(() => {
@@ -455,12 +495,73 @@ export default function App() {
       };
     });
 
+    const existingMsgIds = new Set(localClubState.messages.map((m) => String(m.id)));
+    const existingFingerprints = new Set<string>();
+    localClubState.messages.forEach((m) => {
+      const baseSubj = String(m.subject || '').replace(/^re:\s*/i, '').trim().toLowerCase();
+      const sdr = String(m.sender || '').trim().toLowerCase();
+      const firstTxt = String(m.thread?.[0]?.text || '').trim().toLowerCase();
+      existingFingerprints.add(`${sdr}__${baseSubj}__${firstTxt}`);
+      (m.thread || []).forEach((t) => {
+        existingFingerprints.add(
+          `${String(t.author || '').trim().toLowerCase()}__${baseSubj}__${String(t.text || '').trim().toLowerCase()}`
+        );
+      });
+    });
+
+    const extraCloudMessages: ClubMessage[] = cloudMessages
+      .filter((cm) => {
+        const cmId = String(cm.id);
+        if (existingMsgIds.has(cmId)) return false;
+        // Also match legacy numeric IDs against cm_<playerId>_<timestamp>
+        const tsMatch = cmId.match(/^cm_\d+_(\d+)$/);
+        if (tsMatch && existingMsgIds.has(tsMatch[1])) return false;
+
+        const subj = String(cm.subject || '').trim().toLowerCase();
+        if (
+          subj.startsWith('test médico') ||
+          subj.startsWith('respuesta test') ||
+          subj.startsWith('confirmación test')
+        ) {
+          return false;
+        }
+        const baseSubj = subj.replace(/^re:\s*/i, '').trim();
+        const fp = `${String(cm.sender || '').trim().toLowerCase()}__${baseSubj}__${String(cm.body || '').trim().toLowerCase()}`;
+        if (existingFingerprints.has(fp)) return false;
+        existingFingerprints.add(fp);
+        return true;
+      })
+      .map((cm) => {
+        const isFromPlayer =
+          /\(Jugador\)/i.test(cm.sender || '') || /^#\d+/.test(cm.sender || '');
+        return {
+          id: cm.id,
+          folder: isFromPlayer ? 'inbox' : 'sent',
+          type: Number(cm.playerId) === 0 ? 'group' : 'individual',
+          unread: isFromPlayer,
+          playerId: Number(cm.playerId) || undefined,
+          sender: cm.sender,
+          recipients: cm.recipients,
+          date: cm.dateLabel || 'Hoy',
+          subject: cm.subject,
+          thread: [
+            {
+              author: cm.sender,
+              mine: !isFromPlayer,
+              time: cm.dateLabel || 'Hoy',
+              text: cm.body,
+            },
+          ],
+        };
+      });
+
     return {
       ...localClubState,
       squad: mergedSquad,
       groupTrainings: mergedGroupTrainings,
+      messages: [...extraCloudMessages, ...localClubState.messages],
     };
-  }, [localClubState, cloudTrainings, cloudMedicalResponses, cloudPlayerAccess]);
+  }, [localClubState, cloudTrainings, cloudMedicalResponses, cloudPlayerAccess, cloudMessages]);
 
   const handleConnectCloud = async () => {
     setCloudConnecting(true);
@@ -480,6 +581,30 @@ export default function App() {
       showToast('Desconectado de la nube');
     } catch {
       // ignore
+    }
+  };
+
+  const handleConfirmWipeCloud = async () => {
+    if (!firebaseUser || !isAdmin || wipingCloud) return;
+    setWipingCloud(true);
+    try {
+      const deleted = await wipeCloudDatabase(firebaseUser);
+      syncedTrainingIdsRef.current.clear();
+      syncedAccessMapRef.current.clear();
+      setCloudTrainings([]);
+      setCloudMedicalResponses([]);
+      setCloudPlayerAccess([]);
+      setCloudMessages([]);
+      setWipeModalOpen(false);
+      showToast(
+        deleted > 0
+          ? `Base de datos en la nube vaciada (${deleted} registros eliminados)`
+          : 'La base de datos en la nube ya estaba vacía (0 km)'
+      );
+    } catch {
+      showToast('No se pudo vaciar la nube. Verifica tu conexión de administrador.');
+    } finally {
+      setWipingCloud(false);
     }
   };
 
@@ -696,44 +821,349 @@ export default function App() {
         return { ...p, medicalAssessments: nextAssessments };
       });
 
-      const receiptMsg: ClubMessage = {
-        id: Date.now(),
-        folder: 'inbox',
-        type: 'individual',
-        unread: false,
-        playerId: activePlayer.id,
-        sender: 'Lic. Marcos Videla (Kinesiólogo)',
-        recipients: activePlayer.name,
-        date: `Hoy ${timeStr}`,
-        subject: `Test Médico recibido — ${instTitle}`,
-        thread: [
-          {
-            author: `#${activePlayer.number} ${activePlayer.name}`,
-            mine: true,
-            time: timeStr,
-            text: `Envié mi cuestionario ${instTitle} (${formatShortDateEs(payload.date)}): ${receiptSummary}`,
-          },
-          {
-            author: 'Lic. Marcos Videla (Kinesiólogo)',
-            mine: false,
-            time: timeStr,
-            text: 'Registro recibido directamente en el Área Médica de la página DT. Gracias por completar tu control.',
-          },
-        ],
-      };
-
       return {
         ...prev,
         squad: nextSquad,
-        messages: [receiptMsg, ...prev.messages],
       };
     });
 
     setActiveTestModal(null);
-    showToast(`${instTitle} enviado en vivo al Área Médica DT`);
+    showToast(`${instTitle} guardado — tu ficha médica quedó al día`);
   };
 
+  const handleSendPlayerMessage = useCallback(
+    (payload: { recipient: string; subject: string; text: string }): number | string => {
+      if (!activePlayer) return Date.now();
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      const ts = Date.now();
+      const newId = `cm_${activePlayer.id}_${ts}`;
+      const senderLabel = `#${activePlayer.number} ${activePlayer.name} (Jugador)`;
+      const newMsg: ClubMessage = {
+        id: newId,
+        folder: 'inbox',
+        type: 'individual',
+        unread: true,
+        playerId: activePlayer.id,
+        sender: senderLabel,
+        recipients: payload.recipient,
+        date: `Hoy ${timeStr}`,
+        subject: payload.subject,
+        thread: [
+          {
+            author: senderLabel,
+            mine: false,
+            time: timeStr,
+            text: payload.text,
+          },
+        ],
+      };
+
+      setLocalClubState((prev) => ({
+        ...prev,
+        messages: prev.messages.some((m) => String(m.id) === newId)
+          ? prev.messages
+          : [newMsg, ...prev.messages],
+      }));
+
+      // Push live into the embedded DT web page, or persist directly to DT storage when mobile-only
+      const dtWin = dtIframeRef.current?.contentWindow;
+      if (dtWin) {
+        try {
+          dtWin.postMessage(
+            {
+              type: 'FI_MOBILE_MESSAGE_CREATE',
+              message: newMsg,
+              notifyToast: `Nuevo mensaje de #${activePlayer.number} ${activePlayer.name}`,
+            },
+            window.location.origin
+          );
+        } catch {
+          // ignore iframe not ready
+        }
+      } else {
+        try {
+          const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+          if (dtRaw) {
+            const parsed = JSON.parse(dtRaw) as { messages?: ClubMessage[] };
+            if (Array.isArray(parsed.messages)) {
+              if (!parsed.messages.some((m) => String(m.id) === newId)) {
+                parsed.messages.unshift(newMsg);
+                localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+              }
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      // Sync to Firestore when connected using the EXACT same ID to avoid duplicates
+      if (firebaseUser && firebaseUser.emailVerified) {
+        void saveCloudMessage(
+          firebaseUser,
+          {
+            playerId: activePlayer.id,
+            sender: senderLabel,
+            recipients: payload.recipient,
+            subject: payload.subject,
+            body: payload.text,
+            dateLabel: `Hoy ${timeStr}`,
+          },
+          newId
+        ).catch(() => {
+          // ignore optional cloud sync failure
+        });
+      }
+
+      showToast(`Mensaje enviado a ${payload.recipient}`);
+      return newId;
+    },
+    [activePlayer, firebaseUser, showToast]
+  );
+
+  const handleReplyPlayerMessage = useCallback(
+    (msgId: number | string, text: string) => {
+      if (!activePlayer) return;
+      const now = new Date();
+      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+      const senderLabel = `#${activePlayer.number} ${activePlayer.name} (Jugador)`;
+      const replyItem = {
+        author: senderLabel,
+        mine: false,
+        time: timeStr,
+        text,
+      };
+
+      const targetMsg = clubState.messages.find((m) => String(m.id) === String(msgId));
+
+      setLocalClubState((prev) => ({
+        ...prev,
+        messages: prev.messages.map((m) =>
+          String(m.id) === String(msgId)
+            ? {
+                ...m,
+                folder: 'inbox',
+                unread: true,
+                date: `Hoy ${timeStr}`,
+                thread: [...m.thread, replyItem],
+              }
+            : m
+        ),
+      }));
+
+      const dtWin = dtIframeRef.current?.contentWindow;
+      if (dtWin) {
+        try {
+          dtWin.postMessage(
+            {
+              type: 'FI_MOBILE_MESSAGE_REPLY',
+              msgId,
+              playerId: activePlayer.id,
+              dateLabel: `Hoy ${timeStr}`,
+              reply: replyItem,
+              notifyToast: `Nueva respuesta de #${activePlayer.number} ${activePlayer.name}`,
+            },
+            window.location.origin
+          );
+        } catch {
+          // ignore iframe not ready
+        }
+      } else {
+        try {
+          const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+          if (dtRaw) {
+            const parsed = JSON.parse(dtRaw) as { messages?: ClubMessage[] };
+            const target = Array.isArray(parsed.messages)
+              ? parsed.messages.find((m) => String(m.id) === String(msgId))
+              : null;
+            if (target) {
+              target.folder = 'inbox';
+              target.unread = true;
+              target.date = `Hoy ${timeStr}`;
+              target.thread = [...(target.thread || []), replyItem];
+              localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      if (firebaseUser && firebaseUser.emailVerified && targetMsg) {
+        void saveCloudMessage(firebaseUser, {
+          playerId: activePlayer.id,
+          sender: senderLabel,
+          recipients: targetMsg.sender || 'Cuerpo Técnico',
+          subject: targetMsg.subject.startsWith('Re:')
+            ? targetMsg.subject
+            : `Re: ${targetMsg.subject}`,
+          body: text,
+          dateLabel: `Hoy ${timeStr}`,
+        }).catch(() => {
+          // ignore optional cloud sync failure
+        });
+      }
+
+      showToast('Respuesta enviada al Cuerpo Técnico');
+    },
+    [activePlayer, clubState.messages, firebaseUser, showToast]
+  );
+
+  const handleSaveLiveMatch = useCallback(
+    (record: SavedPlayedMatchRecord, scheduledId: string | null) => {
+      setLocalClubState((prev) => {
+        const nextPlayed = [
+          {
+            id: record.id,
+            scheduledId: scheduledId || undefined,
+            date: record.date,
+            rival: record.rival,
+          },
+          ...(prev.playedMatches || []).filter((pm) => pm.id !== record.id),
+        ];
+
+        const nextScheduled = scheduledId
+          ? (prev.scheduledMatches || []).filter((m) => m.id !== scheduledId)
+          : prev.scheduledMatches;
+
+        const nextSquad = prev.squad.map((p) => {
+          const ps = record.playerStats.find((x) => Number(x.playerId) === Number(p.id));
+          if (!ps) return p;
+          const vs = ps.videoStats;
+          const playerVideoNote = `Videoanálisis: Recup: ${vs.rec} • Tiros Arco: ${vs.shotsOn} • Desviados: ${vs.shotsOff} • Faltas (F/C): ${vs.foulFavor}/${vs.foulContra}${vs.zonesText ? ' • Zonas: ' + vs.zonesText : ''}`;
+          const newLog = {
+            id: `${record.id}_${p.id}`,
+            matchId: record.id,
+            date: record.date,
+            competition: record.competition,
+            opponent: record.rival,
+            posCode: ps.posCode,
+            minutes: ps.minutes,
+            goals: ps.goals,
+            assists: ps.assists,
+            yellow: ps.yellow,
+            red: ps.red,
+            coachRating: ps.coachRating,
+            analysisType: 'analyzed' as const,
+            videoStats: vs,
+            notes: playerVideoNote,
+          };
+          return {
+            ...p,
+            matchLogs: [newLog, ...(p.matchLogs || []).filter((l) => l.matchId !== record.id)],
+          };
+        });
+
+        return {
+          ...prev,
+          squad: nextSquad,
+          playedMatches: nextPlayed,
+          scheduledMatches: nextScheduled,
+        };
+      });
+
+      const dtWin = dtIframeRef.current?.contentWindow;
+      if (dtWin) {
+        try {
+          dtWin.postMessage(
+            {
+              type: 'FI_MOBILE_MATCH_SAVE',
+              record,
+              scheduledId,
+              notifyToast: `Partido analizado vs ${record.rival} (${record.goalsFor}-${record.goalsAgainst}) guardado`,
+            },
+            window.location.origin
+          );
+        } catch {
+          // ignore iframe not ready
+        }
+      } else {
+        // Standalone mobile device: persist directly into DT_STORAGE_KEY so DT portal sees it immediately
+        try {
+          const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+          if (dtRaw) {
+            const parsed = JSON.parse(dtRaw) as {
+              playedMatches?: SavedPlayedMatchRecord[];
+              scheduledMatches?: { id: string }[];
+              squad?: Array<{
+                id: number;
+                matchLogs?: unknown[];
+                history?: unknown[];
+              }>;
+            };
+            if (!Array.isArray(parsed.playedMatches)) parsed.playedMatches = [];
+            if (!parsed.playedMatches.some((m) => String(m.id) === String(record.id))) {
+              parsed.playedMatches.unshift(record);
+              if (Array.isArray(parsed.squad)) {
+                record.playerStats.forEach((ps) => {
+                  const p = parsed.squad!.find((x) => Number(x.id) === Number(ps.playerId));
+                  if (!p) return;
+                  if (!Array.isArray(p.matchLogs)) p.matchLogs = [];
+                  if (!Array.isArray(p.history)) p.history = [];
+                  const vs = ps.videoStats;
+                  const playerVideoNote = `Videoanálisis: Recup: ${vs.rec} • Tiros Arco: ${vs.shotsOn} • Desviados: ${vs.shotsOff} • Faltas (F/C): ${vs.foulFavor}/${vs.foulContra}${vs.zonesText ? ' • Zonas: ' + vs.zonesText : ''}`;
+                  p.matchLogs.unshift({
+                    id: `${record.id}_${p.id}`,
+                    matchId: record.id,
+                    date: record.date,
+                    competition: record.competition,
+                    opponent: record.rival,
+                    posCode: ps.posCode,
+                    minutes: ps.minutes,
+                    goals: ps.goals,
+                    assists: ps.assists,
+                    yellow: ps.yellow,
+                    red: ps.red,
+                    coachRating: ps.coachRating,
+                    analysisType: 'analyzed',
+                    videoStats: vs,
+                    notes: playerVideoNote,
+                  });
+                  p.history.unshift({
+                    date: record.date,
+                    type: 'stat',
+                    category: `Partido Analizado • ${record.competition}`,
+                    summary: `vs ${record.rival} (${record.goalsFor}-${record.goalsAgainst}) • ${getPosObj(ps.posCode).short} — ${ps.minutes}' | G:${ps.goals} A:${ps.assists} | Nota DT: ${ps.coachRating.toFixed(1)}`,
+                    note: playerVideoNote,
+                  });
+                });
+              }
+              if (scheduledId && Array.isArray(parsed.scheduledMatches)) {
+                parsed.scheduledMatches = parsed.scheduledMatches.filter(
+                  (m) => String(m.id) !== String(scheduledId)
+                );
+              }
+              localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      showToast(`Partido vs ${record.rival} (${record.goalsFor}-${record.goalsAgainst}) guardado en Historial`);
+    },
+    [showToast]
+  );
+
   const renderMobileScreenContent = (allowDtSwitch = false) => {
+    if (allowDtSwitch && mobileDtMode && initialUrlMode !== 'jugador') {
+      return (
+        <MobileCoachMatchApp
+          state={clubState}
+          toastMessage={toastMessage}
+          onExit={() => setMobileDtMode(false)}
+          onSaveMatch={handleSaveLiveMatch}
+          onNotify={showToast}
+        />
+      );
+    }
+
     if (!activePlayer) {
       return (
         <PlayerLoginScreen
@@ -767,6 +1197,8 @@ export default function App() {
         onOpenTest={handleOpenTest}
         onCloseTest={() => setActiveTestModal(null)}
         onSubmitTest={handleSubmitTest}
+        onSendNewMessage={handleSendPlayerMessage}
+        onReplyMessage={handleReplyPlayerMessage}
       />
     );
   };
@@ -790,38 +1222,9 @@ export default function App() {
       <SplashOverlay visible={showSplash} runKey={splashRunKey} onFinish={handleFinishSplash} />
       <OfflineIndicator />
 
-      {/* NATIVE FULL-SCREEN MOBILE EXPERIENCE (< 1024px) — PLAYER APP OR DT MODE ON THE GO */}
+      {/* NATIVE FULL-SCREEN MOBILE EXPERIENCE (< 1024px) — PLAYER APP OR MOBILE COACH LIVE MATCH ANALYZER */}
       <div className="lg:hidden h-[100dvh] w-full overflow-hidden bg-[#07080B] flex flex-col">
-        {mobileDtMode ? (
-          <>
-            <div className="h-11 px-3 bg-[#0B0D11] border-b border-white/10 text-white flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <FutbolInLogo className="h-6 w-auto shrink-0" uid="mob_dt_hdr" />
-                <span className="text-[11px] font-semibold text-[#F3D27A] truncate">
-                  Panel DT
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <PWAInstallButton variant="header" />
-                <button
-                  type="button"
-                  onClick={() => setMobileDtMode(false)}
-                  className="h-8 px-2.5 rounded-lg bg-white/10 hover:bg-white/18 text-white text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap"
-                >
-                  <Smartphone className="w-3.5 h-3.5 text-[#F3D27A]" />
-                  App Jugador
-                </button>
-              </div>
-            </div>
-            <iframe
-              src="/dt-suite/index.html"
-              title="Fútbol in — Página Original de Dirección Técnica"
-              className="flex-1 w-full border-0 bg-white"
-            />
-          </>
-        ) : (
-          renderMobileScreenContent(true)
-        )}
+        {renderMobileScreenContent(true)}
       </div>
 
       {/* DESKTOP EXPERIENCE (>= 1024px) — ORIGINAL DT WEB PAGE + LIVE CONNECTED MOBILE APP */}
@@ -892,15 +1295,28 @@ export default function App() {
             </button>
 
             {cloudEmail ? (
-              <button
-                type="button"
-                onClick={handleDisconnectCloud}
-                title={`Sincronizado en la nube como ${cloudEmail}${isAdmin ? ' (Admin DT)' : ''}`}
-                className="h-8 px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
-              >
-                <Cloud className="w-3.5 h-3.5" />
-                Nube Activa
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleDisconnectCloud}
+                  title={`Sincronizado en la nube como ${cloudEmail}${isAdmin ? ' (Admin DT)' : ''}`}
+                  className="h-8 px-2.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  Nube Activa
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setWipeModalOpen(true)}
+                    title="Eliminar todos los registros guardados en Firebase Firestore"
+                    className="h-8 px-2.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 text-[11px] font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Vaciar Nube
+                  </button>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
@@ -947,6 +1363,9 @@ export default function App() {
                 if (cloudMedicalResponses.length > 0) {
                   pushMedicalResponsesToDtIframe(cloudMedicalResponses);
                 }
+                if (cloudMessages.length > 0) {
+                  pushMessagesToDtIframe(cloudMessages);
+                }
               }}
             />
 
@@ -966,7 +1385,7 @@ export default function App() {
                     </button>
                   </div>
                   <div className="flex-1 rounded-[32px] overflow-hidden border border-white/10">
-                    {renderMobileScreenContent()}
+                    {renderMobileScreenContent(true)}
                   </div>
                   <div className="h-3 flex items-center justify-center shrink-0">
                     <div className="w-24 h-1 rounded-full bg-white/30" />
@@ -988,7 +1407,7 @@ export default function App() {
                       <span className="text-[10px] text-slate-300">5G · 96%</span>
                     </div>
                     <div className="flex-1 rounded-[34px] overflow-hidden border border-white/10">
-                      {renderMobileScreenContent()}
+                      {renderMobileScreenContent(true)}
                     </div>
                     <div className="h-4 flex items-center justify-center shrink-0">
                       <div className="w-28 h-1 rounded-full bg-white/30" />
@@ -1008,57 +1427,76 @@ export default function App() {
                           Acceso de Jugadores (Nombre + Código 1902)
                         </h2>
                         <p className="text-xs text-slate-500 mt-0.5 leading-relaxed">
-                          Todo lo que crees o modifiques en <strong>Mi Página DT (Original)</strong> —entrenamientos, táctica CP/SP, claves de cuenta o partidos— se refleja automáticamente en esta app móvil, y cada test médico que responda un jugador llega directo a tu <strong>Área Médica</strong> y <strong>Mensajes</strong>.
+                          Todo lo que crees o modifiques en <strong>Mi Página DT (Original)</strong> —entrenamientos, táctica CP/SP, claves de cuenta o partidos— se refleja automáticamente en esta app móvil, y cada test médico que responda un jugador actualiza directo su ficha en <strong>Área Médica</strong>.
                         </p>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {clubState.squad.slice(0, 10).map((p) => (
-                          <div
-                            key={p.id}
-                            className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex flex-col justify-between gap-2.5"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="text-xs font-bold text-slate-900 truncate">
-                                  <span className="font-mono text-[#9A6B16] mr-1.5">
-                                    #{p.number}
-                                  </span>
-                                  {p.name}
-                                </div>
-                                <div className="text-[11px] text-slate-500 mt-0.5">
-                                  {getPosObj(p.posCode).short} · {p.clinicalStatus}
-                                </div>
-                              </div>
-                              <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded-lg shrink-0">
-                                {p.accessCode}
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setLoginPrefill({
-                                    name: p.name,
-                                    code: p.accessCode,
-                                    nonce: Date.now(),
-                                  })
-                                }
-                                className="min-h-[36px] rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
-                              >
-                                Autocompletar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleLoginSuccess(p)}
-                                className="min-h-[36px] rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-[11px] font-bold"
-                              >
-                                Entrar directo
-                              </button>
-                            </div>
+                      {clubState.squad.length === 0 ? (
+                        <div className="rounded-xl bg-slate-50 border border-dashed border-slate-300 p-6 text-center space-y-2.5">
+                          <div className="text-sm font-bold text-slate-900">
+                            Base de datos 0 km — Sin jugadores cargados aún
                           </div>
-                        ))}
-                      </div>
+                          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                            Ingresa como <strong>Franco R López (DT)</strong> en <strong>Mi Página DT (Original)</strong> y agrega tus jugadores reales en <strong>Plantilla</strong>. Sus accesos aparecerán automáticamente aquí.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setDesktopMode('dt')}
+                            className="h-9 px-4 rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <Monitor className="w-3.5 h-3.5" />
+                            Ir a Mi Página DT
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {clubState.squad.slice(0, 10).map((p) => (
+                            <div
+                              key={p.id}
+                              className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex flex-col justify-between gap-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-bold text-slate-900 truncate">
+                                    <span className="font-mono text-[#9A6B16] mr-1.5">
+                                      #{p.number}
+                                    </span>
+                                    {p.name}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 mt-0.5">
+                                    {getPosObj(p.posCode).short} · {p.clinicalStatus}
+                                  </div>
+                                </div>
+                                <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded-lg shrink-0">
+                                  {p.accessCode}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLoginPrefill({
+                                      name: p.name,
+                                      code: p.accessCode,
+                                      nonce: Date.now(),
+                                    })
+                                  }
+                                  className="min-h-[36px] rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
+                                >
+                                  Autocompletar
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleLoginSuccess(p)}
+                                  className="min-h-[36px] rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-[11px] font-bold"
+                                >
+                                  Entrar directo
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </section>
                   ) : (
                     <>
@@ -1204,6 +1642,61 @@ export default function App() {
           )}
         </div>
       </div>
+
+      {/* In-app confirmation modal to wipe Firestore cloud records */}
+      {wipeModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0F1218] border border-white/15 text-white p-5 shadow-2xl space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-400/30 flex items-center justify-center shrink-0">
+                  <Trash2 className="w-4 h-4 text-rose-300" />
+                </div>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white">
+                    Vaciar base de datos en la nube
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Acción exclusiva del Administrador DT
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={wipingCloud}
+                onClick={() => setWipeModalOpen(false)}
+                className="text-slate-400 hover:text-white p-1"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Esto eliminará definitivamente todos los entrenamientos, respuestas médicas, claves de jugadores y mensajes guardados en Firebase Firestore para dejar la nube en <strong>0 km</strong>. Tu cuenta <strong>Franco R López (DT)</strong> seguirá activa.
+            </p>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={wipingCloud}
+                onClick={() => setWipeModalOpen(false)}
+                className="h-9 px-3.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={wipingCloud}
+                onClick={handleConfirmWipeCloud}
+                className="h-9 px-4 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-xs font-bold text-white flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {wipingCloud ? 'Vaciando...' : 'Sí, vaciar nube'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
