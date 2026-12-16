@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
+  ChevronDown,
   Cloud,
   CloudOff,
   Eye,
@@ -10,42 +12,68 @@ import {
   KeyRound,
   Lock,
   Play,
+  Shield,
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { Player, authenticatePlayer } from '../data/clubData';
+import {
+  ClubState,
+  Player,
+  StaffAccount,
+  authenticateAcrossAllWorkspaces,
+} from '../data/clubData';
 import { FutbolInLogo } from './FutbolInLogo';
 import { KinesiologoSignature } from './KinesiologoSignature';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface PlayerLoginScreenProps {
-  squad: Player[];
+  clubState: ClubState;
+  initialMode?: 'player' | 'coach';
   prefill?: { name: string; code: string; nonce: number } | null;
   cloudEmail: string | null;
   cloudConnecting: boolean;
   onConnectCloud: () => void;
-  onLoginSuccess: (player: Player) => void;
+  onLoginSuccess: (player: Player, workspaceId?: string, workspaceState?: ClubState) => void;
+  onCoachLoginSuccess?: (
+    account: StaffAccount,
+    workspaceId?: string,
+    workspaceState?: ClubState
+  ) => void;
   onReplaySplash: () => void;
-  onOpenDtMode?: () => void;
 }
 
 export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
-  squad,
+  clubState,
+  initialMode = 'player',
   prefill,
   cloudEmail,
   cloudConnecting,
   onConnectCloud,
   onLoginSuccess,
+  onCoachLoginSuccess,
   onReplaySplash,
-  onOpenDtMode,
 }) => {
+  const allowCoachMode = Boolean(onCoachLoginSuccess);
+  const [loginMode, setLoginMode] = useState<'player' | 'coach'>(
+    allowCoachMode && initialMode === 'coach' ? 'coach' : 'player'
+  );
   const [fullName, setFullName] = useState('');
   const [code, setCode] = useState('');
   const [showCode, setShowCode] = useState(false);
+  const [showAbout, setShowAbout] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (allowCoachMode) {
+      setLoginMode(initialMode === 'coach' ? 'coach' : 'player');
+    } else {
+      setLoginMode('player');
+    }
+  }, [initialMode, allowCoachMode]);
+
+  useEffect(() => {
     if (prefill) {
+      setLoginMode('player');
       setFullName(prefill.name);
       setCode(prefill.code);
       setError(null);
@@ -54,14 +82,22 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const res = authenticatePlayer(squad, fullName, code);
+    const res = authenticateAcrossAllWorkspaces(clubState, fullName, code, allowCoachMode);
     if (!res.ok) {
       setError(res.error);
       return;
     }
     setError(null);
-    onLoginSuccess(res.player);
+    if (res.kind === 'coach' && onCoachLoginSuccess) {
+      onCoachLoginSuccess(res.account, res.workspaceId, res.workspaceState);
+      return;
+    }
+    if (res.kind === 'player') {
+      onLoginSuccess(res.player, res.workspaceId, res.workspaceState);
+    }
   };
+
+  const isCoachMode = loginMode === 'coach' && allowCoachMode;
 
   return (
     <div className="flex flex-col h-full w-full bg-[#07080B] text-slate-100 overflow-y-auto">
@@ -93,7 +129,7 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
           <FutbolInLogo className="h-[64px] w-auto" uid="login_hero" />
           <div className="mt-3.5 w-10 h-[2px] bg-[#C58F24] rounded-full" />
           <h1 className="font-display text-xl font-bold tracking-tight text-white mt-2.5">
-            Portal del Jugador
+            {isCoachMode ? 'Cuerpo Técnico · Partido en Vivo' : 'Portal del Jugador'}
           </h1>
           <div className="mt-2">
             <KinesiologoSignature variant="dark" />
@@ -107,16 +143,27 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.38, delay: 0.06, ease: 'easeOut' }}
-          className="rounded-2xl bg-[#11151D] border border-white/10 p-5 space-y-4"
+          className={`rounded-2xl bg-[#11151D] border p-5 space-y-4 ${
+            isCoachMode ? 'border-[#F3D27A]/35' : 'border-white/10'
+          }`}
         >
           <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
             <div>
               <h2 className="font-display text-sm font-bold text-white tracking-[0.03em]">
-                Inicio de Sesión
+                {isCoachMode ? 'Acceso Cuerpo Técnico (DT)' : 'Inicio de Sesión'}
               </h2>
+              {isCoachMode && (
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Usa las mismas credenciales del portal DT para entrar directo al análisis
+                </p>
+              )}
             </div>
             <div className="w-9 h-9 rounded-xl bg-white/[0.04] border border-[#F3D27A]/25 flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4 text-[#F3D27A]" />
+              {isCoachMode ? (
+                <Shield className="w-4 h-4 text-[#F3D27A]" />
+              ) : (
+                <Lock className="w-4 h-4 text-[#F3D27A]" />
+              )}
             </div>
           </div>
 
@@ -135,6 +182,7 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
                   id="playerNameInput"
                   type="text"
                   autoComplete="off"
+                  placeholder={isCoachMode ? 'Ej. Franco R López' : ''}
                   value={fullName}
                   onChange={(e) => {
                     setFullName(e.target.value);
@@ -145,13 +193,13 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
               </div>
             </div>
 
-            {/* Club Code Field */}
+            {/* Club Code / Password Field */}
             <div className="space-y-1.5">
               <label
                 htmlFor="playerCodeInput"
                 className="block text-xs font-semibold text-slate-300 tracking-[0.01em]"
               >
-                Código / Contraseña
+                {isCoachMode ? 'Contraseña del Portal DT' : 'Código / Contraseña'}
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -193,7 +241,9 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
               type="submit"
               className="w-full min-h-[48px] rounded-xl bg-[#C58F24] hover:bg-[#d69d2c] active:scale-[0.99] text-[#07080B] font-display text-sm font-bold tracking-wide flex items-center justify-center gap-2 transition-all"
             >
-              <span>Ingresar a mi Portal</span>
+              <span>
+                {isCoachMode ? 'Ingresar al Análisis de Partido' : 'Ingresar a mi Portal'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -226,29 +276,124 @@ export const PlayerLoginScreen: React.FC<PlayerLoginScreenProps> = ({
           <div className="flex items-center gap-2 text-[11px] text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>
-              Tus entrenamientos y cuestionarios médicos se sincronizan directo con el Cuerpo Técnico.
+              {isCoachMode
+                ? 'Acceso exclusivo para Cuerpo Técnico con las mismas credenciales del portal DT.'
+                : 'Tus entrenamientos y cuestionarios médicos se sincronizan directo con el Cuerpo Técnico.'}
             </span>
           </div>
         </motion.div>
 
-        {/* Dedicated Mobile Coach Live Match Analysis Entry */}
-        {onOpenDtMode && (
+        {/* Dedicated Mobile Coach Live Match Analysis Switch */}
+        {allowCoachMode && (
           <button
             type="button"
-            onClick={onOpenDtMode}
+            onClick={() => {
+              setError(null);
+              setFullName('');
+              setCode('');
+              setLoginMode((prev) => (prev === 'coach' ? 'player' : 'coach'));
+            }}
             className="w-full min-h-[48px] rounded-2xl bg-[#11151D] hover:bg-[#161C27] border border-[#F3D27A]/35 px-4 py-3 flex items-center justify-between gap-3 text-left transition-colors active:scale-[0.99]"
+          >
+            {isCoachMode ? (
+              <>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <ArrowLeft className="w-4 h-4 text-[#F3D27A] shrink-0" />
+                  <div className="min-w-0">
+                    <div className="font-display text-xs font-bold text-white">
+                      Volver a Portal del Jugador
+                    </div>
+                    <div className="text-[11px] text-slate-400 truncate">
+                      Ingresar con credenciales de jugador
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="min-w-0">
+                  <div className="font-display text-xs font-bold text-[#F3D27A]">
+                    Modo Cuerpo Técnico
+                  </div>
+                  <div className="text-[11px] text-slate-300 truncate">
+                    Análisis de partido en vivo (credenciales DT)
+                  </div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-[#F3D27A] shrink-0" />
+              </>
+            )}
+          </button>
+        )}
+
+        {/* Collapsible Brand Positioning & Philosophy (Quiénes Somos) */}
+        <section
+          aria-label="Quiénes Somos"
+          className="rounded-2xl bg-[#11151D] border border-white/10 overflow-hidden"
+        >
+          <button
+            type="button"
+            onClick={() => setShowAbout((v) => !v)}
+            aria-expanded={showAbout}
+            className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-white/[0.03] transition-colors"
           >
             <div className="min-w-0">
               <div className="font-display text-xs font-bold text-[#F3D27A]">
-                Modo Cuerpo Técnico
+                Quiénes Somos
               </div>
-              <div className="text-[11px] text-slate-300 truncate">
-                Análisis de partido en vivo para celular
+              <div className="text-[11px] text-slate-300 truncate mt-0.5">
+                Intensidad · Inteligente · Integral
               </div>
             </div>
-            <ArrowRight className="w-4 h-4 text-[#F3D27A] shrink-0" />
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                showAbout ? 'rotate-180 text-[#F3D27A]' : ''
+              }`}
+            />
           </button>
-        )}
+
+          {showAbout && (
+            <div className="px-4 pb-4 pt-1 border-t border-white/[0.08] space-y-3 text-xs leading-relaxed text-slate-300">
+              <p>
+                Nacimos para ser el sistema operativo del alto rendimiento. Creemos que el fútbol actual no se gestiona por intuición ni en planillas aisladas, sino conectando lo que pasa en la cancha con la ciencia del deporte.
+              </p>
+              <p>
+                Creamos una plataforma pensada para que entrenadores, preparadores físicos y áreas médicas trabajen en sintonía: planifica, mide y protege a tu equipo desde un solo lugar.
+              </p>
+              <p className="rounded-xl bg-[#090B10] border border-[#F3D27A]/25 px-3 py-2.5 text-slate-100 font-medium">
+                Todo lo que hacemos responde a una misma filosofía: mide la intensidad, decide con inteligencia y cuida de forma integral.
+              </p>
+              <div className="divide-y divide-white/[0.08] pt-1">
+                <div className="py-2.5 first:pt-1">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-mono text-[11px] font-bold text-[#F3D27A]">01.</span>
+                    <h3 className="font-display text-xs font-bold text-white">Intensidad</h3>
+                  </div>
+                  <p className="text-[11.5px] text-slate-300 mt-1">
+                    Cuantificamos el esfuerzo real diario (s-RPE, recuperación y ritmo competitivo) para dosificar cada entrenamiento al máximo rendimiento.
+                  </p>
+                </div>
+                <div className="py-2.5">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-mono text-[11px] font-bold text-[#F3D27A]">02.</span>
+                    <h3 className="font-display text-xs font-bold text-white">Inteligente</h3>
+                  </div>
+                  <p className="text-[11.5px] text-slate-300 mt-1">
+                    Convertimos datos de carga, cuestionarios médicos y mapas tácticos en alertas tempranas y decisiones precisas para el cuerpo técnico.
+                  </p>
+                </div>
+                <div className="pt-2.5">
+                  <div className="flex items-baseline gap-2">
+                    <span className="font-mono text-[11px] font-bold text-[#F3D27A]">03.</span>
+                    <h3 className="font-display text-xs font-bold text-white">Integral</h3>
+                  </div>
+                  <p className="text-[11.5px] text-slate-300 mt-1">
+                    Unimos táctica, preparación física, kinesiología y bienestar en un solo sistema para acompañar al jugador en todas sus dimensiones.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
 
         {/* In-App PWA Install Prompt */}
         <PWAInstallButton variant="mobile-card" />

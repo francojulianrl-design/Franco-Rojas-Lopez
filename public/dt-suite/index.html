@@ -3,10 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Fútbol in — Dirección Técnica</title>
+  <title>Fútbol in — Sistema Operativo del Alto Rendimiento y Dirección Técnica</title>
+  <meta name="description" content="Nacimos para ser el sistema operativo del alto rendimiento en fútbol. Planifica, mide la intensidad, decide con inteligencia y cuida a tu equipo de forma integral." />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_ES" />
+  <meta property="og:site_name" content="Fútbol in" />
+  <meta property="og:title" content="Fútbol in — Sistema Operativo del Alto Rendimiento" />
+  <meta property="og:description" content="Conectamos lo que pasa en la cancha con la ciencia del deporte: táctica, preparación física, kinesiología y bienestar en un solo sistema." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Fútbol in — Sistema Operativo del Alto Rendimiento" />
+  <meta name="twitter:description" content="Planifica, mide y protege a tu equipo desde un solo lugar. Intensidad, inteligencia táctica y cuidado integral." />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Fútbol in",
+    "applicationCategory": "SportsApplication",
+    "operatingSystem": "Web, iOS, Android",
+    "inLanguage": "es",
+    "description": "Sistema operativo del alto rendimiento en fútbol que integra dirección técnica, preparación física, kinesiología y ciencia del deporte (s-RPE, Hooper, TQR y RESTQ-Sport-36).",
+    "creator": {
+      "@type": "Person",
+      "name": "Franco R. López",
+      "jobTitle": "Kinesiólogo"
+    }
+  }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="is-logged-out">
@@ -17,19 +42,18 @@
     <button type="button" class="splash-skip" onclick="hideSplash()">Saltar intro →</button>
   </div>
 
-  <!-- PANTALLA DE ACCESO PRIVADO (100% OPACA, SIN DATOS DETRÁS) -->
+  <!-- PÁGINA PRINCIPAL Y ACCESO PRIVADO (100% OPACA, SIN DATOS DETRÁS) -->
   <div id="loginScreen" class="login-backdrop">
     <div class="login-ambient-glow glow-a" aria-hidden="true"></div>
     <div class="login-ambient-glow glow-b" aria-hidden="true"></div>
 
-    <!-- CAMPO TÁCTICO ANIMADO DE FONDO -->
+    <!-- CAMPO TÁCTICO SUTIL DE FONDO -->
     <svg class="login-pitch-bg" viewBox="0 0 1400 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <g class="pitch-lines-anim" stroke="rgba(243, 210, 122, 0.16)" stroke-width="2.5" fill="none">
+      <g class="pitch-lines-anim" stroke="rgba(243, 210, 122, 0.10)" stroke-width="2" fill="none">
         <rect x="65" y="55" width="1270" height="790" rx="4"/>
         <line x1="700" y1="55" x2="700" y2="845"/>
         <circle cx="700" cy="450" r="115"/>
-        <circle cx="700" cy="450" r="158" stroke-dasharray="6 10" stroke="rgba(243, 210, 122, 0.10)"/>
-        <circle cx="700" cy="450" r="6" fill="rgba(243, 210, 122, 0.35)"/>
+        <circle cx="700" cy="450" r="158" stroke-dasharray="6 10" stroke="rgba(243, 210, 122, 0.07)"/>
         <rect x="65" y="215" width="205" height="470"/>
         <rect x="65" y="330" width="72" height="240"/>
         <path d="M270 365 A105 105 0 0 1 270 535"/>
@@ -39,42 +63,273 @@
       </g>
     </svg>
 
-    <div class="login-shell">
-      <div class="login-showcase">
-        <div class="login-logo-hero" id="loginLogoBox" onclick="replaySplash()" title="Clic para reproducir animación Fútbol in"></div>
-        <div class="login-pill-tag">INTEGRAL · INTELIGENTE · INTENSIDAD</div>
-        <h1 class="login-hero-heading">Plataforma de Dirección Técnica y Alto Rendimiento</h1>
-        <p class="login-hero-copy">Control integral de plantilla, pizarra táctica Con/Sin Posesión, mapas de calor por tiempo, planificación de entrenamientos y seguimiento médico-kinésico.</p>
+    <div class="landing-page">
+      <!-- BARRA SUPERIOR DE 3 ZONAS -->
+      <header class="landing-topbar">
+        <a href="#acceso" class="landing-brand-link" onclick="replaySplash(); return false;" title="Clic para reproducir animación Fútbol in" aria-label="Fútbol in">
+          <span class="login-logo-hero" id="loginLogoBox"></span>
+        </a>
 
-        <div class="login-feature-list">
-          <div class="login-feat-item">
-            <span class="login-feat-dot"></span>
-            <div><strong>Integral</strong><span>Une táctica, preparación física, kinesiología y bienestar en un solo sistema para acompañar al jugador en todas sus dimensiones.</span></div>
-          </div>
-          <div class="login-feat-item">
-            <span class="login-feat-dot"></span>
-            <div><strong>Inteligente</strong><span>Convierte datos de carga, cuestionarios médicos y mapas tácticos en alertas tempranas y decisiones precisas para el cuerpo técnico.</span></div>
-          </div>
-          <div class="login-feat-item">
-            <span class="login-feat-dot"></span>
-            <div><strong>Intensidad</strong><span>Cuantifica el esfuerzo real diario (s-RPE, recuperación y ritmo competitivo) para dosificar cada entrenamiento al máximo rendimiento.</span></div>
-          </div>
+        <nav class="landing-nav" aria-label="Navegación principal">
+          <a href="#plataforma" class="landing-nav-link">Plataforma</a>
+          <a href="#quienes-somos" class="landing-nav-link">Quiénes Somos</a>
+          <a href="#filosofia" class="landing-nav-link">Filosofía</a>
+          <a href="#ecosistema" class="landing-nav-link">Ecosistema</a>
+        </nav>
+
+        <div class="landing-topbar-action">
+          <button
+            type="button"
+            class="landing-top-cta"
+            onclick="openLoginModal()"
+          >
+            Iniciar Sesión
+          </button>
         </div>
+      </header>
 
-        <div class="kine-signature-bar kine-signature-dark">
-          <img src="/assets/aistudio/CUELLO_dd0e524f.png" alt="Logo Kinesiólogo Franco R. López" class="kine-sig-logo" referrerpolicy="no-referrer" />
-          <span class="kine-sig-text">
-            <strong class="kine-sig-name">Franco R. López</strong>
-            <span class="kine-sig-sep">·</span>
-            <span class="kine-sig-role">Kinesiólogo</span>
-          </span>
+      <main class="landing-main">
+        <!-- HERO + CAPTURA PRINCIPAL AL PRINCIPIO DE LA PÁGINA -->
+        <section id="acceso" class="landing-hero landing-hero-editorial">
+          <div class="landing-hero-lead">
+            <p class="landing-eyebrow">Sistema operativo del alto rendimiento</p>
+            <h1 class="landing-hero-title">Conecta lo que pasa en la cancha con la ciencia del deporte</h1>
+            <p class="landing-hero-subtitle">
+              Planifica, mide y protege a tu equipo desde un solo lugar. Entrenadores, preparadores físicos y áreas médicas trabajando en sintonía diaria.
+            </p>
+
+            <div class="landing-pillar-index" aria-label="Pilares de Fútbol in">
+              <span>Intensidad</span>
+              <span class="landing-sep" aria-hidden="true">·</span>
+              <span>Inteligente</span>
+              <span class="landing-sep" aria-hidden="true">·</span>
+              <span>Integral</span>
+            </div>
+
+            <div class="landing-hero-meta">
+              <div class="kine-signature-bar kine-signature-dark">
+                <img src="/assets/aistudio/CUELLO_dd0e524f.png" alt="Logo Kinesiólogo Franco R. López" class="kine-sig-logo" referrerpolicy="no-referrer" />
+                <span class="kine-sig-text">
+                  <strong class="kine-sig-name">Franco R. López</strong>
+                  <span class="kine-sig-sep">·</span>
+                  <span class="kine-sig-role">Kinesiólogo</span>
+                </span>
+              </div>
+
+              <button type="button" class="landing-replay-link" onclick="replaySplash()">
+                ▶ Ver animación Fútbol in
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VISTA REAL DE LA PLATAFORMA (CAPTURA EN VIVO) -->
+        <section id="plataforma" class="landing-showcase landing-showcase-hero" aria-labelledby="plataformaHeading">
+          <div class="landing-section-head landing-section-head-split">
+            <div>
+              <p class="landing-eyebrow">Vista Real de la Plataforma</p>
+              <h2 id="plataformaHeading" class="landing-section-title">
+                Portal móvil del jugador y seguimiento médico en vivo
+              </h2>
+            </div>
+            <p class="landing-showcase-meta">
+              <span>App móvil del jugador</span>
+              <span class="landing-sep" aria-hidden="true">·</span>
+              <span>Hooper, TQR, s-RPE y RESTQ-36</span>
+              <span class="landing-sep" aria-hidden="true">·</span>
+              <span>Sincronización DT</span>
+            </p>
+          </div>
+
+          <figure class="landing-showcase-figure">
+            <div class="landing-showcase-frame">
+              <div class="landing-showcase-viewport">
+                <img
+                  src="/assets/aistudio/image_52f96fd9.png"
+                  alt="Captura real de Fútbol in mostrando la app móvil del jugador con ficha deportiva, notas de entrenamiento y el panel de cuestionarios médicos conectados al área médica del DT"
+                  class="landing-showcase-img"
+                  referrerpolicy="no-referrer"
+                />
+              </div>
+            </div>
+            <figcaption class="landing-showcase-highlights">
+              <div class="landing-showcase-point">
+                <span class="landing-pillar-num">01.</span>
+                <div>
+                  <strong>Ficha deportiva y rendimiento</strong>
+                  <p>Perfil del jugador con notas de entrenamiento, evaluación del DT, estado clínico y datos biométricos.</p>
+                </div>
+              </div>
+              <div class="landing-showcase-point">
+                <span class="landing-pillar-num">02.</span>
+                <div>
+                  <strong>Control diario de tests médicos</strong>
+                  <p>Seguimiento claro de cuestionarios completados, faltantes y bloqueados hasta finalizar la sesión del día.</p>
+                </div>
+              </div>
+              <div class="landing-showcase-point">
+                <span class="landing-pillar-num">03.</span>
+                <div>
+                  <strong>Operación sincronizada en vivo</strong>
+                  <p>Cada plantel y jugador individual trabaja conectado directamente con el cuerpo técnico y kinesiología.</p>
+                </div>
+              </div>
+            </figcaption>
+          </figure>
+        </section>
+
+        <!-- SECCIÓN: QUIÉNES SOMOS -->
+        <section id="quienes-somos" class="landing-section landing-about" aria-labelledby="quienesSomosHeading">
+          <div class="landing-about-copy">
+            <p class="landing-eyebrow">Quiénes Somos</p>
+            <h2 id="quienesSomosHeading" class="landing-section-title">
+              Nacimos para ser el sistema operativo del alto rendimiento
+            </h2>
+            <p class="landing-prose">
+              Nacimos para ser el sistema operativo del alto rendimiento. Creemos que el fútbol actual no se gestiona por intuición ni en planillas aisladas, sino conectando lo que pasa en la cancha con la ciencia del deporte.
+            </p>
+            <p class="landing-prose">
+              Creamos una plataforma pensada para que entrenadores, preparadores físicos y áreas médicas trabajen en sintonía: planifica, mide y protege a tu equipo desde un solo lugar.
+            </p>
+            <div class="landing-manifesto-card">
+              <p class="landing-manifesto-text">
+                Todo lo que hacemos responde a una misma filosofía: mide la intensidad, decide con inteligencia y cuida de forma integral.
+              </p>
+            </div>
+          </div>
+
+          <figure class="landing-about-media">
+            <div class="landing-media-frame">
+              <img
+                src="/assets/hero_football_performance_1797433707680.jpg"
+                alt="Campo de entrenamiento profesional iluminado al atardecer representando la unión entre el fútbol en cancha y la ciencia del deporte"
+                class="landing-media-img"
+                referrerpolicy="no-referrer"
+                onerror="this.style.display='none'"
+              />
+              <div class="landing-media-scrim" aria-hidden="true"></div>
+              <figcaption class="landing-media-caption">
+                <span class="landing-media-kicker">Cancha y ciencia del deporte</span>
+                <strong class="landing-media-label">Dirección técnica, carga física y bienestar en una sola operación diaria</strong>
+              </figcaption>
+            </div>
+          </figure>
+        </section>
+
+        <!-- SECCIÓN: FILOSOFÍA (3 PILARES EN ARQUITECTURA ASIMÉTRICA) -->
+        <section id="filosofia" class="landing-section landing-pillars" aria-labelledby="filosofiaHeading">
+          <div class="landing-section-head">
+            <div>
+              <p class="landing-eyebrow">Nuestra Filosofía</p>
+              <h2 id="filosofiaHeading" class="landing-section-title">
+                Mide la intensidad, decide con inteligencia y cuida de forma integral
+              </h2>
+            </div>
+          </div>
+
+          <div class="landing-pillars-grid">
+            <article class="landing-pillar-card landing-pillar-featured">
+              <div class="landing-pillar-lead">
+                <span class="landing-pillar-num">01.</span>
+                <div>
+                  <h3 class="landing-pillar-title">Intensidad</h3>
+                  <p class="landing-pillar-meta">Esfuerzo real diario · s-RPE · Recuperación · Ritmo competitivo</p>
+                </div>
+              </div>
+              <p class="landing-pillar-body">
+                Cuantificamos el esfuerzo real diario (s-RPE, recuperación y ritmo competitivo) para dosificar cada entrenamiento al máximo rendimiento.
+              </p>
+            </article>
+
+            <article class="landing-pillar-card">
+              <div class="landing-pillar-top">
+                <span class="landing-pillar-num">02.</span>
+                <p class="landing-pillar-meta">Carga · Cuestionarios médicos · Mapas tácticos</p>
+              </div>
+              <h3 class="landing-pillar-title">Inteligente</h3>
+              <p class="landing-pillar-body">
+                Convertimos datos de carga, cuestionarios médicos y mapas tácticos en alertas tempranas y decisiones precisas para el cuerpo técnico.
+              </p>
+            </article>
+
+            <article class="landing-pillar-card">
+              <div class="landing-pillar-top">
+                <span class="landing-pillar-num">03.</span>
+                <p class="landing-pillar-meta">Táctica · Preparación física · Kinesiología · Bienestar</p>
+              </div>
+              <h3 class="landing-pillar-title">Integral</h3>
+              <p class="landing-pillar-body">
+                Unimos táctica, preparación física, kinesiología y bienestar en un solo sistema para acompañar al jugador en todas sus dimensiones.
+              </p>
+            </article>
+          </div>
+        </section>
+
+        <!-- SECCIÓN: ECOSISTEMA DE TRABAJO EN SINTONÍA -->
+        <section id="ecosistema" class="landing-section landing-ecosystem" aria-labelledby="ecosistemaHeading">
+          <div class="landing-section-head landing-section-head-split">
+            <div>
+              <p class="landing-eyebrow">Ecosistema Conectado</p>
+              <h2 id="ecosistemaHeading" class="landing-section-title">
+                Un solo lugar para todo el cuerpo técnico y tus jugadores
+              </h2>
+            </div>
+            <button
+              type="button"
+              class="landing-secondary-cta"
+              onclick="openLoginModal()"
+            >
+              Acceder al Sistema →
+            </button>
+          </div>
+
+          <div class="landing-roles-row">
+            <div class="landing-role-col">
+              <h3 class="landing-role-title">Entrenadores</h3>
+              <p class="landing-role-desc">
+                Pizarra táctica Con y Sin Posesión, mapas de calor por tiempo, análisis de partidos en vivo y comunicación directa con la plantilla.
+              </p>
+            </div>
+            <div class="landing-role-col">
+              <h3 class="landing-role-title">Preparadores Físicos</h3>
+              <p class="landing-role-desc">
+                Planificación grupal e individual con videos, control diario de cumplimiento y cuantificación real de carga interna post-sesión.
+              </p>
+            </div>
+            <div class="landing-role-col">
+              <h3 class="landing-role-title">Área Médica y Kinesiología</h3>
+              <p class="landing-role-desc">
+                Cuestionarios Hooper, TQR, s-RPE y RESTQ-Sport-36 conectados en vivo con protocolos kinésicos y alertas de sobrecarga.
+              </p>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- PIE INSTITUCIONAL -->
+      <footer class="landing-footer">
+        <div class="landing-footer-brand">
+          <strong>Fútbol in</strong>
+          <span class="landing-sep" aria-hidden="true">·</span>
+          <span>Sistema Operativo del Alto Rendimiento</span>
         </div>
-      </div>
+        <div class="landing-footer-meta">
+          <span>Franco R. López · Kinesiólogo</span>
+          <span class="landing-sep" aria-hidden="true">·</span>
+          <span>Acceso privado del club</span>
+        </div>
+      </footer>
+    </div>
 
-      <div class="login-form-panel">
-        <div class="login-panel-head">
-          <h2>Iniciar Sesión</h2>
-          <p>Ingresa tus credenciales asignadas por el Director Técnico</p>
+    <!-- MODAL DE INICIO DE SESIÓN (SOLO AL HACER CLIC EN INICIAR SESIÓN) -->
+    <div id="loginModalOverlay" class="login-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle" onclick="if (event.target === this) closeLoginModal();">
+      <div class="login-form-panel login-modal-dialog">
+        <div class="login-panel-head login-panel-head-row">
+          <div>
+            <h2 id="loginModalTitle">Iniciar Sesión</h2>
+            <p>Ingresa tus credenciales asignadas por el Director Técnico</p>
+          </div>
+          <button type="button" class="login-modal-close" onclick="closeLoginModal()" aria-label="Cerrar ventana de acceso">✕</button>
         </div>
 
         <form id="loginForm" class="login-body" autocomplete="off">
@@ -94,7 +349,6 @@
         </form>
 
         <div class="login-footer-hint">
-          <button type="button" class="btn-intro-replay" onclick="replaySplash()">▶ Ver animación Fútbol in</button>
           <span class="hint-text">Acceso privado y confidencial del club</span>
         </div>
       </div>
@@ -111,8 +365,28 @@
       </div>
     </div>
 
+    <!-- IDENTIDAD PERSONALIZABLE DEL EQUIPO / CARPETA ACTIVA -->
+    <div class="sidebar-club-box" id="sidebarClubBox">
+      <div class="sidebar-club-row">
+        <div class="sidebar-club-crest" id="sidebarClubCrest"></div>
+        <div class="sidebar-club-meta">
+          <div class="sidebar-club-name" id="sidebarClubName">Plantel Principal</div>
+          <div class="sidebar-club-mode" id="sidebarClubMode">Plantel · DT</div>
+        </div>
+      </div>
+      <div class="sidebar-club-actions">
+        <button type="button" class="btn btn-xs btn-gold" id="btnOpenClubBranding" style="display:none;">Escudo y Nombre</button>
+        <button type="button" class="btn btn-xs" id="btnOpenAdminHub" style="display:none;">← Panel Admin</button>
+      </div>
+    </div>
+
     <!-- MENÚ CUERPO TÉCNICO / DIRECTIVA (OCULTO EN MODO JUGADOR) -->
     <ul class="fm-nav" id="fmMenu">
+      <li class="fm-nav-item" id="navItemAdminHub" data-section="AdminHub" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg>
+        <span>Panel Admin</span>
+      </li>
+
       <li class="fm-nav-item active" data-section="Mensajes">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path></svg>
         <span>Mensajes</span>
@@ -197,6 +471,50 @@
     <div id="readOnlyBanner" class="readonly-banner" style="display:none;">
       <span><strong>Modo Solo Lectura:</strong> Tu perfil tiene acceso de visualización. Las acciones de edición están bloqueadas.</span>
     </div>
+
+    <!-- ================= MÓDULO: PANEL ADMINISTRADOR GLOBAL ================= -->
+    <section id="viewAdminHub" class="view-section">
+      <header class="top-bar">
+        <div class="top-bar-title">
+          Panel de Administración Global
+          <span id="adminHubSummaryCount" class="title-subcount"></span>
+        </div>
+        <div class="top-bar-actions">
+          <button type="button" class="btn btn-gold" id="btnAdminSeedDemo">Cargar Demo Chile 2015</button>
+          <button type="button" class="btn" id="btnAdminNewSoloPlayer">+ Nuevo Jugador Individual</button>
+          <button type="button" class="btn btn-primary" id="btnAdminNewTeam">+ Nuevo Plantel</button>
+        </div>
+      </header>
+
+      <div class="admin-hub-body">
+        <!-- BLOQUE 1: PLANTELES POR SEPARADO -->
+        <div class="admin-hub-block">
+          <div class="admin-block-head">
+            <div>
+              <h2 class="admin-block-title">Planteles por Separado</h2>
+              <p class="admin-block-sub">Cada plantel funciona de forma independiente con su propio Director Técnico, nombre, escudo, táctica y plantilla.</p>
+            </div>
+            <span class="admin-block-count tabular" id="adminTeamsCount">0 planteles</span>
+          </div>
+          <div class="admin-teams-grid" id="adminTeamsGrid"></div>
+        </div>
+
+        <!-- BLOQUE 2: CARPETA DE JUGADORES INDIVIDUALES -->
+        <div class="admin-hub-block">
+          <div class="admin-block-head">
+            <div>
+              <h2 class="admin-block-title">Carpeta de Jugadores Individuales</h2>
+              <p class="admin-block-sub">Jugadores sin club ni DT externo. Tú eres su Director Técnico directo con los mismos parámetros físicos, médicos, de entrenamiento y seguimiento.</p>
+            </div>
+            <div class="admin-solo-actions">
+              <button type="button" class="btn btn-gold" id="btnOpenSoloFolder">Abrir Carpeta Individuales →</button>
+            </div>
+          </div>
+
+          <div class="admin-solo-folder" id="adminSoloFolderBox"></div>
+        </div>
+      </div>
+    </section>
 
     <!-- ================= MÓDULO: MENSAJES ================= -->
     <section id="viewMensajes" class="view-section active-flex">
@@ -284,6 +602,7 @@
             <span id="cardHeaderPlayerName">Jugador</span>
           </div>
           <div class="top-bar-actions">
+            <button class="btn" id="btnPrintPlayerReport" title="Imprimir reporte con escudo y nombre del club">Imprimir Reporte</button>
             <button class="btn btn-gold edit-only" id="btnOpenEditPlayerModal">Editar Datos</button>
             <button class="btn edit-only" id="btnOpenAvailModal">Disponibilidad</button>
             <button class="btn edit-only" id="btnOpenRoleModal">Posición / Roles CP-SP</button>
@@ -294,13 +613,13 @@
         </header>
         <div class="card-subtabs">
           <div class="subtabs-list">
-            <button class="subtab-btn active" data-cardtab="overview">Vista General</button>
-            <button class="subtab-btn" data-cardtab="training">Pruebas Físicas y Entrenos</button>
-            <button class="subtab-btn" data-cardtab="tests">Resultados Médicos y Tests</button>
-            <button class="subtab-btn" data-cardtab="nextmatch">Próximo Partido</button>
+            <button class="subtab-btn active" data-cardtab="overview">Ficha del Jugador</button>
+            <button class="subtab-btn" data-cardtab="training">Preparación Física</button>
+            <button class="subtab-btn" data-cardtab="tests">Área Médica</button>
+            <button class="subtab-btn" data-cardtab="nextmatch" id="subtabNextMatch">Próximo Partido</button>
             <button class="subtab-btn" data-cardtab="messages">Mensajes</button>
-            <button class="subtab-btn" data-cardtab="performance">Rendimiento y Videoanálisis</button>
-            <button class="subtab-btn staff-only" data-cardtab="medical">Emergencia y Médico</button>
+            <button class="subtab-btn" data-cardtab="performance">Rendimiento</button>
+            <button class="subtab-btn staff-only" data-cardtab="medical">Datos de Emergencias</button>
             <button class="subtab-btn staff-only" data-cardtab="history">Historial de Fechas</button>
           </div>
         </div>
@@ -770,7 +1089,8 @@
   <div class="modal-backdrop" id="scheduleMatchModal"><div class="modal"><div class="modal-header"><span>Agendar Nuevo Partido</span><button class="modal-close" onclick="closeModal('scheduleMatchModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha</label><input type="date" id="smDate" class="input-control" /></div><div><label class="field-label">Hora</label><input type="time" id="smTime" class="input-control tabular" value="18:30" /></div></div><div class="form-grid-2"><div><label class="field-label">Competición (Liga, Copa o Amistoso)</label><input type="text" id="smComp" list="compPresets" class="input-control" value="Liga Nacional" /></div><div><label class="field-label">Condición</label><select id="smVenue" class="input-control"><option value="Local">Local</option><option value="Visita">Visita</option></select></div></div><div><label class="field-label">Rival</label><input type="text" id="smRival" list="rivalPresets" class="input-control" placeholder="Ej. Real Sporting" /></div><div><label class="field-label">Reglas de convocatoria / Notas del encuentro</label><textarea id="smNotes" class="input-control" rows="2" placeholder="Ej. Máximo 5 cambios en 3 ventanas, estadio municipal..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('scheduleMatchModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveScheduledMatch">Guardar Partido</button></div></div></div>
 
   <!-- MODAL UNIFICADO DE SESIÓN DE ENTRENAMIENTO -->
-  <div class="modal-backdrop" id="trainingSessionModal"><div class="modal modal-xl"><div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="tsModalTitle">Programar Sesión de Entrenamiento</span><span class="match-type-badge type-analyzed" id="trScopeBadge">Grupal</span></div><button class="modal-close" onclick="closeModal('trainingSessionModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div><label class="field-label">Fecha</label><input type="date" id="trDate" class="input-control" /></div><div><label class="field-label">Turno / Horario</label><select id="trTurn" class="input-control"><option value="Mañana (09:30)">Mañana (09:30)</option><option value="Mediodía (12:00)">Mediodía (12:00)</option><option value="Tarde (16:30)">Tarde (16:30)</option></select></div><div><label class="field-label">Carga de Trabajo</label><select id="trLoad" class="input-control"><option value="Baja">Baja (Recuperación)</option><option value="Media" selected>Media (Controlada)</option><option value="Alta">Alta (Exigente)</option></select></div><div id="trWeekStyleWrap"><label class="field-label">Estilo de la Semana</label><select id="trWeekStyle" class="input-control"><option value="Ataque">Ataque</option><option value="Posesión">Posesión</option><option value="Físico">Físico</option><option value="Equilibrado">Equilibrado</option><option value="Defensa">Defensa</option></select></div></div><div><label class="field-label">Título o Enfoque de la Sesión</label><input type="text" id="trTitle" class="input-control" placeholder="Ej. Salida de balón bajo presión y transiciones" /></div><div class="section-divider"><div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades de la Sesión (Físico, Técnico, Táctico, Recuperación)</span><span class="hint-text" id="trActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddTrainingActivity">+ Agregar actividad</button></div><div id="trActivitiesContainer" class="stack-sm"></div></div><div><label class="field-label">Indicaciones generales del cuerpo técnico</label><textarea id="trNotes" class="input-control" rows="2" placeholder="Observaciones médicas, zonas de trabajo o variantes..."></textarea></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('trainingSessionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTrainingSession">Guardar Sesión</button></div></div></div>
+  <div class="modal-backdrop" id="trainingSessionModal"><div class="modal modal-xl"><div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="tsModalTitle">Programar Sesión de Entrenamiento</span><span class="match-type-badge type-analyzed" id="trScopeBadge">Grupal</span></div><button class="modal-close" onclick="closeModal('trainingSessionModal')">&times;</button></div><div class="modal-body"><div class="form-grid-4"><div><label class="field-label">Fecha</label><input type="date" id="trDate" class="input-control" /></div><div><label class="field-label">Turno / Horario</label><select id="trTurn" class="input-control"><option value="Mañana (09:30)">Mañana (09:30)</option><option value="Mediodía (12:00)">Mediodía (12:00)</option><option value="Tarde (16:30)">Tarde (16:30)</option></select></div><div><label class="field-label">Carga de Trabajo</label><select id="trLoad" class="input-control"><option value="Baja">Baja (Recuperación)</option><option value="Media" selected>Media (Controlada)</option><option value="Alta">Alta (Exigente)</option></select></div><div id="trWeekStyleWrap"><label class="field-label">Estilo de la Semana</label><select id="trWeekStyle" class="input-control"><option value="Ataque">Ataque</option><option value="Posesión">Posesión</option><option value="Físico">Físico</option><option value="Equilibrado">Equilibrado</option><option value="Defensa">Defensa</option></select></div></div><div><label class="field-label">Título o Enfoque de la Sesión</label><input type="text" id="trTitle" class="input-control" placeholder="Ej. Salida de balón bajo presión y transiciones" /></div><div class="section-divider"><div class="flex-between mb-sm"><div><span class="field-label mb-0 text-navy">Actividades de la Sesión (Físico, Técnico, Táctico, Recuperación)</span><span class="hint-text" id="trActivitiesCount">1 / 5 actividades</span></div><button type="button" class="btn btn-sm btn-primary" id="btnAddTrainingActivity">+ Agregar actividad</button></div><div id="trActivitiesContainer" class="stack-sm"></div></div><div><label class="field-label">Indicaciones generales del cuerpo técnico</label><textarea id="trNotes" class="input-control" rows="2" placeholder="Observaciones médicas, zonas de trabajo o variantes..."></textarea></div><div id="trGroupGradesWrap" class="section-divider" style="display:none;"><div class="flex-between mb-xs" style="flex-wrap:wrap; gap:8px;"><div><span class="field-label mb-0 text-navy">Notas de Rendimiento Grupal por Jugador (0.0 a 7.0 — opcional)</span><div class="hint-text">Deja vacío a quien no asistió; el promedio aparece en Preparación Física y Ficha del Jugador.</div></div></div><div id="trGroupGradesList" class="train-grade-grid"></div></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('trainingSessionModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveTrainingSession">Guardar Sesión</button></div></div></div>
+  <div class="modal-backdrop" id="groupGradesModal"><div class="modal modal-lg"><div class="modal-header"><div style="display:flex; align-items:center; gap:10px;"><span id="ggModalTitle">Evaluar Entrenamiento Grupal (0 a 7)</span><span class="comp-pill tabular" id="ggModalAvgBadge">Prom: —</span></div><button class="modal-close" onclick="closeModal('groupGradesModal')">&times;</button></div><div class="modal-body"><div class="flex-between" style="flex-wrap:wrap; gap:10px; padding:10px 12px; border-radius:8px; background:var(--bg-subtle); border:1px solid var(--border);"><div><div class="text-strong" id="ggSessionTitle" style="font-size:13.5px;"></div><div class="hint-text" id="ggSessionMeta"></div></div><div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span class="hint-text">Nota rápida a vacíos:</span><input type="number" id="ggBulkVal" class="input-control tabular" min="0" max="7" step="0.1" value="6.0" style="width:74px; padding:4px 7px;" /><button type="button" class="btn btn-xs" onclick="applyBulkGroupGrade()">Aplicar</button></div></div><div id="ggPlayersList" class="train-grade-grid" style="margin-top:10px;"></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('groupGradesModal')">Cancelar</button><button class="btn btn-primary" onclick="saveGroupGradesModal()">Guardar Notas (0–7)</button></div></div></div>
 
   <!-- MODAL VISOR DE VIDEO / PDF -->
   <div class="modal-backdrop backdrop-priority" id="mediaPreviewModal"><div class="modal modal-lg"><div class="modal-header"><span id="mpModalTitle">Recurso de Entrenamiento</span><button class="modal-close" onclick="closeMediaPreview()">&times;</button></div><div class="modal-body" id="mpModalBody"></div></div></div>
@@ -888,6 +1208,51 @@
 
   <!-- MODAL REGISTRAR PARTIDO INDIVIDUAL -->
   <div class="modal-backdrop" id="logMatchModal"><div class="modal"><div class="modal-header"><span>Registrar Partido y Nota del Entrenador</span><button class="modal-close" onclick="closeModal('logMatchModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha del partido</label><input type="date" id="lmDate" class="input-control" /></div><div><label class="field-label">Competencia</label><input type="text" id="lmComp" list="compPresets" class="input-control" value="Liga Nacional" /></div></div><div class="form-grid-2"><div><label class="field-label">Rival</label><input type="text" id="lmOpponent" class="input-control" placeholder="Ej. Real Sporting" /></div><div><label class="field-label">Posición jugada</label><select id="lmPos" class="input-control"></select></div></div><div class="form-grid-3"><div><label class="field-label">Minutos</label><input type="number" id="lmMin" class="input-control tabular" value="90" min="0" max="130" /></div><div><label class="field-label">Goles</label><input type="number" id="lmGoals" class="input-control tabular" value="0" min="0" /></div><div><label class="field-label">Asistencias</label><input type="number" id="lmAssists" class="input-control tabular" value="0" min="0" /></div></div><div class="form-grid-3"><div><label class="field-label">Amarillas</label><input type="number" id="lmYellow" class="input-control tabular" value="0" min="0" max="2" /></div><div><label class="field-label">Rojas</label><input type="number" id="lmRed" class="input-control tabular" value="0" min="0" max="1" /></div><div><label class="field-label text-success">Nota Entrenador (1-10)</label><input type="number" step="0.1" id="lmRating" class="input-control tabular" value="7.0" min="1" max="10" /></div></div><div><label class="field-label">Observación</label><input type="text" id="lmNotes" class="input-control" placeholder="Ej. Muy sólido en la presión tras pérdida." /></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('logMatchModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveMatchLog">Guardar Partido</button></div></div></div>
+
+  <!-- MODAL EDITAR DATOS POST-PARTIDO (MODO DT) -->
+  <div class="modal-backdrop" id="editPlayedMatchModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <span>Editar y Completar Datos Post-Partido (Modo DT)</span>
+        <button class="modal-close" onclick="closeModal('editPlayedMatchModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid-4">
+          <div><label class="field-label">Fecha</label><input type="date" id="epmDate" class="input-control" /></div>
+          <div><label class="field-label">Competición</label><input type="text" id="epmComp" list="compPresets" class="input-control" /></div>
+          <div><label class="field-label">Rival</label><input type="text" id="epmRival" list="rivalPresets" class="input-control" /></div>
+          <div><label class="field-label">Condición</label><select id="epmVenue" class="input-control"><option value="Local">Local</option><option value="Visita">Visita</option></select></div>
+        </div>
+        <div class="form-grid-3">
+          <div><label class="field-label text-success">Goles Mi Club</label><input type="number" min="0" id="epmGoalsFor" class="input-control tabular" /></div>
+          <div><label class="field-label text-danger">Goles Rival</label><input type="number" min="0" id="epmGoalsAgainst" class="input-control tabular" /></div>
+          <div><label class="field-label">Observación / Resumen</label><input type="text" id="epmNotes" class="input-control" placeholder="Resumen post-partido..." /></div>
+        </div>
+
+        <div class="panel-box" style="padding:12px 14px;">
+          <div class="fm-section-title mb-xs">
+            <span>Plantel Rival Post-Partido (Dorsal y/o Nombre)</span>
+            <button type="button" class="btn btn-gold btn-xs" onclick="addEditRivalRow()">+ Agregar Jugador Rival</button>
+          </div>
+          <div class="hint-text mb-xs">Completa los nombres de los dorsales rivales anotados durante el partido o agrega jugadores nuevos. Al guardar, los nombres se sincronizan automáticamente en los eventos del partido.</div>
+          <div id="epmRivalsContainer" class="stack-sm"></div>
+        </div>
+
+        <div class="panel-box" id="epmEventsSection" style="padding:12px 14px;">
+          <div class="fm-section-title mb-xs">
+            <span>Asignación de Jugadores en Eventos del Partido</span>
+            <span class="hint-text" id="epmEventsCountLbl"></span>
+          </div>
+          <div class="hint-text mb-xs">Completa o corrige quién ejecutó cada acción (de Mi Club o del Rival) post-partido.</div>
+          <div id="epmEventsContainer" class="stack-sm" style="max-height:260px; overflow-y:auto;"></div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" onclick="closeModal('editPlayedMatchModal')">Cancelar</button>
+        <button class="btn btn-primary" onclick="saveEditPlayedMatchModal()">Guardar Datos Post-Partido</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL MODIFICAR STATS -->
   <div class="modal-backdrop" id="editStatsModal"><div class="modal modal-lg"><div class="modal-header"><span>Modificar Atributos del Jugador (0 - 20)</span><button class="modal-close" onclick="closeModal('editStatsModal')">&times;</button></div><div class="modal-body"><div class="form-grid-2"><div><label class="field-label">Fecha de aplicación</label><input type="date" id="statsDateInput" class="input-control" /></div><div><label class="field-label">Motivo / Nota</label><input type="text" id="statsNoteInput" class="input-control" placeholder="Ej. Evaluación inicial" /></div></div><div class="attrs-3col" id="editStatsGrid"></div></div><div class="modal-footer"><button class="btn" onclick="closeModal('editStatsModal')">Cancelar</button><button class="btn btn-primary" id="btnSaveStats">Guardar Cambios</button></div></div></div>
@@ -1129,9 +1494,105 @@
     </div>
   </div>
 
+  <!-- MODAL PERSONALIZAR EQUIPO (NOMBRE Y ESCUDO DEL PLANTEL) -->
+  <div class="modal-backdrop" id="clubBrandingModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Personalizar Equipo (Nombre y Escudo)</span>
+        <button class="modal-close" onclick="closeModal('clubBrandingModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="hint-text">El nombre y escudo del equipo se mostrarán en la barra lateral del DT, la app móvil de tus jugadores y los reportes imprimibles.</div>
+        <div>
+          <label class="field-label" for="cbClubNameInput">Nombre del Equipo / Club</label>
+          <input type="text" id="cbClubNameInput" class="input-control" maxlength="64" placeholder="Ej. Club Deportivo Norte FC" />
+        </div>
+        <div>
+          <label class="field-label" for="cbClubCrestFile">Escudo del Equipo (PNG, JPG o WEBP)</label>
+          <div class="branding-upload-row">
+            <div class="branding-preview-box" id="cbClubCrestPreview"></div>
+            <div class="branding-upload-controls">
+              <input type="file" id="cbClubCrestFile" accept="image/png,image/jpeg,image/webp" class="input-control" />
+              <div class="hint-text">Se optimiza automáticamente para PC, móvil y reportes PDF.</div>
+              <button type="button" class="btn btn-xs" id="btnClearClubCrest">Quitar escudo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" onclick="closeModal('clubBrandingModal')">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btnSaveClubBranding">Guardar Personalización</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CREAR / EDITAR PLANTEL (SUPER ADMIN) -->
+  <div class="modal-backdrop" id="adminTeamModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="atModalTitle">Crear Nuevo Plantel</span>
+        <button class="modal-close" onclick="closeModal('adminTeamModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="atEditWorkspaceId" value="" />
+        <div>
+          <label class="field-label" for="atClubNameInput">Nombre del Plantel / Club *</label>
+          <input type="text" id="atClubNameInput" class="input-control" maxlength="64" placeholder="Ej. Atlético Juvenil Sub-19" />
+        </div>
+        <div class="form-grid-2">
+          <div>
+            <label class="field-label" for="atDtNameInput">Nombre y Apellido del DT *</label>
+            <input type="text" id="atDtNameInput" class="input-control" maxlength="64" placeholder="Ej. Carlos Méndez" />
+          </div>
+          <div>
+            <label class="field-label" for="atDtPassInput">Contraseña del DT *</label>
+            <input type="text" id="atDtPassInput" class="input-control mono" maxlength="32" placeholder="Ej. 2026" />
+          </div>
+        </div>
+        <div>
+          <label class="field-label" for="atCrestFile">Escudo Inicial (Opcional)</label>
+          <div class="branding-upload-row">
+            <div class="branding-preview-box" id="atCrestPreview"></div>
+            <div class="branding-upload-controls">
+              <input type="file" id="atCrestFile" accept="image/png,image/jpeg,image/webp" class="input-control" />
+              <div class="hint-text">El DT también podrá cambiar el escudo y nombre luego dentro de su plantel.</div>
+              <button type="button" class="btn btn-xs" id="btnClearAdminTeamCrest">Quitar escudo</button>
+            </div>
+          </div>
+        </div>
+        <div id="atErrorMsg" class="login-error" style="display:none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" onclick="closeModal('adminTeamModal')">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btnSaveAdminTeam">Guardar Plantel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMAR ELIMINAR PLANTEL -->
+  <div class="modal-backdrop" id="adminDeleteTeamModal">
+    <div class="modal">
+      <div class="modal-header">
+        <span>Eliminar Plantel</span>
+        <button class="modal-close" onclick="closeModal('adminDeleteTeamModal')">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="adtConfirmText" class="hint-text" style="color:var(--text-primary); font-size:13.5px; line-height:1.5;"></p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn" onclick="closeModal('adminDeleteTeamModal')">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btnConfirmDeleteTeam">Sí, eliminar plantel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONTENEDOR DEDICADO PARA REPORTES IMPRIMIBLES CON ESCUDO Y NOMBRE -->
+  <div id="printableReportHost" class="printable-report-host" aria-hidden="true"></div>
+
   <div class="toast" id="toast"></div>
 
   <script src="data.js"></script>
+  <script src="demo-chile2015.js"></script>
   <script src="app.js"></script>
   <script src="bridge.js"></script>
 </body>

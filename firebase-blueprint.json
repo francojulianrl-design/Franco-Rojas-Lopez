@@ -21,6 +21,48 @@
       },
       "required": ["uid", "role", "createdAt"]
     },
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Team or solo-player workspace branding metadata (club name, crest, mode, DT name) synced across devices.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["team", "solo"]
+        },
+        "clubName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "clubCrest": {
+          "type": "string",
+          "maxLength": 60000,
+          "pattern": "^(|https?://.{1,500}|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$"
+        },
+        "dtName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "mode", "clubName", "clubCrest", "dtName", "updatedByUid", "updatedAt"]
+    },
     "PlayerAccess": {
       "title": "PlayerAccess",
       "description": "Non-PII roster access code and clinical label synced between PC and mobile.",
@@ -28,8 +70,12 @@
       "properties": {
         "clubId": {
           "type": "string",
-          "maxLength": 32,
+          "maxLength": 48,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerMode": {
+          "type": "string",
+          "enum": ["team", "solo"]
         },
         "playerId": {
           "type": "number"
@@ -57,6 +103,11 @@
           "type": "string",
           "enum": ["Óptimo", "Molestia", "Sobrecarga", "Probable Lesión", "Lesión"]
         },
+        "photo": {
+          "type": "string",
+          "maxLength": 60000,
+          "pattern": "^(|https?://.{1,500}|data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+)$"
+        },
         "updatedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -81,7 +132,8 @@
         },
         "clubId": {
           "type": "string",
-          "maxLength": 32,
+          "minLength": 2,
+          "maxLength": 48,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "scope": {
@@ -126,6 +178,23 @@
           "type": "array",
           "description": "Bounded list (max 12) of exercise objects in the session."
         },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether an individual training session has been marked as completed."
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Date/time label when an individual session was completed."
+        },
+        "playerGrades": {
+          "type": "object",
+          "description": "Map of playerId string to numeric performance grade (0.0 to 7.0) for group trainings."
+        },
+        "completedBy": {
+          "type": "object",
+          "description": "Map of playerId string to ISO completion date for group training sessions marked as completed by players."
+        },
         "createdByUid": {
           "type": "string",
           "maxLength": 128,
@@ -154,7 +223,8 @@
         },
         "clubId": {
           "type": "string",
-          "maxLength": 32,
+          "minLength": 2,
+          "maxLength": 48,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "playerId": {
@@ -220,7 +290,8 @@
         },
         "clubId": {
           "type": "string",
-          "maxLength": 32,
+          "minLength": 2,
+          "maxLength": 48,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
         "playerId": {
@@ -267,6 +338,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminRecord" },
       "description": "Authorized club staff administrators."
+    },
+    "/workspaces/{clubId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Team workspaces and solo-player folder branding (club name, crest, DT label)."
     },
     "/playerAccess/{playerId}": {
       "schema": { "$ref": "#/entities/PlayerAccess" },

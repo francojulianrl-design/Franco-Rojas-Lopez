@@ -622,8 +622,23 @@ function renderSquadTable() {
   tbody.querySelectorAll('tr').forEach(tr => tr.addEventListener('click', () => openPlayerCard(Number(tr.dataset.pid))));
 }
 
+let activeEmergencySubTab = 'plaque';
+
+function setEmergencySubTab(subTab) {
+  if (subTab === 'edit' && !requireEditPermission()) return;
+  activeEmergencySubTab = subTab === 'edit' ? 'edit' : 'plaque';
+  renderPlayerCard();
+}
+
+function buildWhatsAppUrl(phoneRaw, messageText) {
+  const digits = String(phoneRaw || '').replace(/\D/g, '');
+  if (digits.length < 7) return '';
+  const query = messageText ? `?text=${encodeURIComponent(messageText)}` : '';
+  return `https://wa.me/${digits}${query}`;
+}
+
 function openPlayerCard(pid) {
-  activePlayerId = pid; activeCardTab = 'overview'; perfCompFilter = 'ALL';
+  activePlayerId = pid; activeCardTab = 'overview'; activeEmergencySubTab = 'plaque'; perfCompFilter = 'ALL';
   document.querySelectorAll('[data-cardtab]').forEach(b => b.classList.toggle('active', b.dataset.cardtab === 'overview'));
   document.getElementById('squadListView').style.display = 'none';
   document.getElementById('playerCardView').style.display = 'flex';
@@ -637,7 +652,9 @@ document.getElementById('btnBackToSquad').addEventListener('click', () => {
 });
 document.querySelectorAll('[data-cardtab]').forEach(btn => btn.addEventListener('click', () => {
   document.querySelectorAll('[data-cardtab]').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active'); activeCardTab = btn.dataset.cardtab; renderPlayerCard();
+  btn.classList.add('active'); activeCardTab = btn.dataset.cardtab;
+  if (activeCardTab === 'medical') activeEmergencySubTab = 'plaque';
+  renderPlayerCard();
 }));
 
 function attrClass(v) { return v === 0 ? 'val-zero' : v >= 15 ? 'val-high' : v >= 10 ? 'val-mid' : 'val-low'; }
@@ -1081,7 +1098,7 @@ function renderPlayerCard() {
   ensurePlayerMedicalData(p);
   const isPl = isPlayerUser();
   const posObj = getPosObj(p.posCode);
-  document.getElementById('cardHeaderPlayerName').textContent = `#${p.number} ${p.name} — ${posObj.label}`;
+  document.getElementById('cardHeaderPlayerName').textContent = `#${p.number} ${p.name}`;
   const body = document.getElementById('playerCardBody'), keyAttrs = new Set(KEY_ATTRS_BY_LINE[posObj.line] || []);
 
   if (activeCardTab === 'overview') {
@@ -1090,6 +1107,7 @@ function renderPlayerCard() {
     const pitchNodesHtml = POSITIONS_CATALOG.map(pos => { const lvl = p.positions?.[pos.code] || (pos.code === p.posCode ? 'Natural' : ''); return `<div class="pitch-node ${lvl?'lvl-'+lvl:''}" style="left:${pos.coord.x}%; top:${pos.coord.y}%;" title="${escapeHtml(pos.label)}"></div>`; }).join('');
     const av = p.availability || { status: 'Disponible', reason: '', until: '', note: '' };
     const traffic = buildPlayerTrafficSummary(p);
+    const grpGrade = computePlayerGroupTrainingGrade(p.id);
 
     const staffAvailCard = !isPl ? `<div class="fm-card">
       <div class="fm-section-title" style="margin-bottom:6px;">
@@ -1115,6 +1133,11 @@ function renderPlayerCard() {
           <div>${renderDtGradePillHtml(traffic.phys.grade, traffic.phys.tone)}</div>
           <div class="dt-mini-pill-sub">${escapeHtml(traffic.phys.sub)}</div>
         </div>
+        <div class="dt-mini-pill-box" style="cursor:pointer;" onclick="switchPlayerCardTab('training')">
+          <div class="dt-mini-pill-lbl">Entren. Grupal</div>
+          <div>${renderGroupGradePillHtml(grpGrade, true)}</div>
+          <div class="dt-mini-pill-sub">${grpGrade.count ? `${grpGrade.label} · ${grpGrade.count} ses.` : 'Sin notas 0–7 aún'}</div>
+        </div>
         <div class="dt-mini-pill-box" style="cursor:pointer;" onclick="switchPlayerCardTab('tests')">
           <div class="dt-mini-pill-lbl">Eval. Corporal</div>
           <div>${renderDtGradePillHtml(traffic.mob.grade, traffic.mob.tone)}</div>
@@ -1127,7 +1150,7 @@ function renderPlayerCard() {
     body.innerHTML = `${renderPlayerSurveyAlertBannerHtml(p, isPl, TODAY)}<div class="fm-profile-3col">
       <div class="fm-col">
         <div class="fm-card">
-          <div class="enzo-top-id"><img class="enzo-portrait" src="${p.photo}" alt="" /><div class="enzo-side-badges"><span class="enzo-club-tag">${escapeHtml(posObj.short)} • #${p.number}</span><span class="text-xs">${escapeHtml(p.nat)}</span>${availBadgeHtml(p)}${renderMedStatusBadgeHtml(p.clinicalStatus)}${renderSurveyStatusPillHtml(p, TODAY, true)}<span class="hint-text tabular">${p.height} cm • ${p.weight} kg</span></div></div>
+          <div class="enzo-top-id"><img class="enzo-portrait" src="${p.photo}" alt="" /><div class="enzo-side-badges"><span class="enzo-club-tag">${escapeHtml(posObj.short)} • #${p.number}</span><span class="text-xs">${escapeHtml(p.nat)}</span>${availBadgeHtml(p)}${renderMedStatusBadgeHtml(p.clinicalStatus)}${renderSurveyStatusPillHtml(p, TODAY, true)}${grpGrade.count ? `<span class="train-grade-pill tone-${grpGrade.tone}" title="Promedio Entrenamiento Grupal (${grpGrade.count} ses.)">Entreno: ${grpGrade.avgText}/7</span>` : ''}<span class="hint-text tabular">${p.height} cm • ${p.weight} kg</span></div></div>
           <div class="enzo-name-bar"><div class="enzo-name-main">${p.number}. ${escapeHtml(p.name)}</div><div class="enzo-role-sub">${escapeHtml(posObj.label)}</div></div>
           <div class="enzo-meta-grid"><div><div class="meta-lbl">Edad</div><div class="meta-val tabular">${p.age} años</div></div><div><div class="meta-lbl">Pierna Hábil</div><div class="meta-val"><span class="foot-pill">${escapeHtml(p.foot)}</span></div></div><div><div class="meta-lbl">Personalidad</div><div class="meta-val">${escapeHtml(p.personality)}</div></div><div><div class="meta-lbl">Grupo Sang.</div><div class="meta-val">${escapeHtml(p.medical.blood)}</div></div></div>
           <div class="fm-section-title mb-xs"><span>Contactos</span><button class="btn btn-xs edit-only" onclick="openEditPlayerModal()">Editar</button></div>
@@ -1157,6 +1180,8 @@ function renderPlayerCard() {
     const grpSessions = (appState.groupTrainings || []).slice().sort((a, b) => b.date.localeCompare(a.date));
     const tp = p.trainingProfile || { workload: 'Media', objective: '', notes: '' };
     const physTests = (p.physicalTests || []).filter(t => !isStaffOnlyPhysicalEntry(t));
+    const grpGrade = computePlayerGroupTrainingGrade(p.id);
+    const completedIndCount = indSessions.filter(s => s.completed).length;
 
     if (!isPl) {
       // VISTA SIMPLE PARA EL DT: todas las pruebas físicas individuales afuera en la misma sección
@@ -1166,7 +1191,7 @@ function renderPlayerCard() {
 
       body.innerHTML = `
         <div class="dt-shortcut-bar">
-          <div class="dt-shortcut-text"><strong>Resumen simple de Pruebas Físicas y Entrenos</strong> — Resultados traducidos para el Cuerpo Técnico. Las fórmulas técnicas y programación detallada están en <strong>Entrenamiento</strong>.</div>
+          <div class="dt-shortcut-text"><strong>Resumen simple de Preparación Física</strong> — Resultados traducidos para el Cuerpo Técnico. Las fórmulas técnicas y programación detallada están en <strong>Entrenamiento</strong>.</div>
           <div class="dt-shortcut-actions">
             <button class="btn btn-xs btn-gold" onclick="jumpToPlayerInTraining(${p.id}, 'tests')">Fórmulas y Pruebas en Entrenamiento →</button>
             <button class="btn btn-xs" onclick="jumpToPlayerInTraining(${p.id}, 'players')">Gestionar Sesiones →</button>
@@ -1174,10 +1199,30 @@ function renderPlayerCard() {
         </div>
 
         <div class="kpi-strip">
+          <div class="kpi-box"><div class="kpi-lbl">Nota Entren. Grupal (0–7)</div><div class="kpi-val tabular" style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;"><span>${grpGrade.count ? `${grpGrade.avgText} / 7.0` : 'Sin notas'}</span>${grpGrade.count ? renderGroupGradePillHtml(grpGrade, true) : ''}</div><div class="hint-text" style="margin-top:2px;">${grpGrade.count ? `Promedio de ${grpGrade.count} ses. grupales` : 'Califica en Entrenamiento Grupal'}</div></div>
           <div class="kpi-box"><div class="kpi-lbl">Carga Semanal</div><div class="kpi-val" style="font-size:16px;"><span class="load-pill load-${normCssToken(tp.workload)}">${escapeHtml(tp.workload)}</span></div></div>
-          <div class="kpi-box"><div class="kpi-lbl">Objetivo Actual</div><div class="kpi-val" style="font-size:13.5px;">${escapeHtml(tp.objective || 'Mantenimiento del plantel')}</div></div>
           <div class="kpi-box"><div class="kpi-lbl">Pruebas Evaluadas</div><div class="kpi-val tabular text-navy">${evaluatedCount} / ${physCards.length}</div></div>
-          <div class="kpi-box"><div class="kpi-lbl">Sesiones Individuales</div><div class="kpi-val tabular text-royal">${indSessions.length}</div></div>
+          <div class="kpi-box"><div class="kpi-lbl">Sesiones Individuales</div><div class="kpi-val tabular text-royal">${indSessions.length} <span class="hint-text">(${completedIndCount} comp.)</span></div></div>
+        </div>
+
+        <div class="panel-box stack-sm">
+          <div class="fm-section-title mb-0">
+            <span>Rendimiento en Entrenamientos Grupales (Promedio 0 a 7)</span>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              ${renderGroupGradePillHtml(grpGrade, false)}
+              <button class="btn btn-xs btn-gold edit-only" onclick="navigateTo('Entrenamiento'); switchEntrenamientoTab('group');">Calificar Grupales →</button>
+            </div>
+          </div>
+          ${grpGrade.entries.length ? `<div class="stack-sm">${grpGrade.entries.slice(0, 6).map(e => `<div class="dt-compact-session-row">
+            <div>
+              <div class="text-strong" style="font-size:12.5px;">${escapeHtml(e.title)}</div>
+              <div class="hint-text">${escapeHtml(formatShortDateEs(e.date))} · ${escapeHtml(e.turn || 'Mañana')}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              ${renderGroupGradePillHtml(e.grade, false)}
+              <button class="btn btn-xs edit-only" onclick="openGroupGradesModal('${e.sessionId}')">Editar</button>
+            </div>
+          </div>`).join('')}</div>` : `<div class="empty-state" style="padding:12px;">Aún no tiene notas de entrenamiento grupal (0–7). Evalúalas desde <strong>Entrenamiento → Sesiones Grupales</strong>.</div>`}
         </div>
 
         <div class="panel-box stack-sm">
@@ -1193,7 +1238,7 @@ function renderPlayerCard() {
         <div class="form-grid-2">
           <div class="panel-box stack-sm">
             <div class="fm-section-title mb-0">
-              <span>Últimos Entrenamientos Individuales (${indSessions.length})</span>
+              <span>Últimos Entrenamientos Individuales (${completedIndCount}/${indSessions.length} comp.)</span>
               <button class="btn btn-xs edit-only" onclick="jumpToPlayerInTraining(${p.id}, 'players')">Ver / Crear en Entrenamiento</button>
             </div>
             ${indSessions.slice(0, 5).map(s => `<div class="dt-compact-session-row">
@@ -1201,7 +1246,10 @@ function renderPlayerCard() {
                 <div class="text-strong" style="font-size:12.5px;">${escapeHtml(s.title)}</div>
                 <div class="hint-text">${escapeHtml(formatShortDateEs(s.date))} · ${escapeHtml(s.turn || 'Mañana')} · ${(s.activities || []).length} actividades</div>
               </div>
-              <span class="load-pill load-${normCssToken(s.load)}">${escapeHtml(s.load)}</span>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <span class="avail-pill ${s.completed ? 'avail-ok' : 'avail-warn'}">${s.completed ? '✓ Completado' : 'Pendiente'}</span>
+                <span class="load-pill load-${normCssToken(s.load)}">${escapeHtml(s.load)}</span>
+              </div>
             </div>`).join('') || `<div class="empty-state" style="padding:12px;">Sin sesiones individuales asignadas.</div>`}
           </div>
 
@@ -1230,18 +1278,19 @@ function renderPlayerCard() {
       const playerPhysCards = buildAllPhysicalScoreCardsForDt(physTests).filter(c => c.tone !== 'empty');
       body.innerHTML = `
         <div class="kpi-strip">
+          <div class="kpi-box"><div class="kpi-lbl">Nota Entren. Grupal (0–7)</div><div class="kpi-val tabular" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${grpGrade.count ? `${grpGrade.avgText} / 7.0` : 'Sin notas'}</span>${grpGrade.count ? renderGroupGradePillHtml(grpGrade, true) : ''}</div><div class="hint-text">${grpGrade.count ? `${grpGrade.count} sesiones evaluadas` : 'Promedio grupal'}</div></div>
           <div class="kpi-box"><div class="kpi-lbl">Carga Asignada</div><div class="kpi-val" style="font-size:16px;"><span class="load-pill load-${normCssToken(tp.workload)}">${escapeHtml(tp.workload)}</span></div></div>
-          <div class="kpi-box"><div class="kpi-lbl">Objetivo Técnico / Físico</div><div class="kpi-val" style="font-size:14px;">${escapeHtml(tp.objective || 'Mantenimiento del plantel')}</div></div>
           <div class="kpi-box"><div class="kpi-lbl">Entrenamientos Grupales</div><div class="kpi-val tabular text-navy">${grpSessions.length}</div></div>
-          <div class="kpi-box"><div class="kpi-lbl">Entrenamientos Individuales</div><div class="kpi-val tabular text-royal">${indSessions.length}</div></div>
+          <div class="kpi-box"><div class="kpi-lbl">Sesiones Individuales</div><div class="kpi-val tabular text-royal">${completedIndCount}/${indSessions.length} <span class="hint-text">comp.</span></div></div>
         </div>
         ${renderMonthlyTrainingCalendarHtml('player', p.id)}
         <div class="panel-box"><div class="fm-section-title"><span>Tus Entrenamientos del ${escapeHtml(formatShortDateEs(selectedTrainingDate))}</span></div><div class="stack-sm">
           ${dayPhysTests.map(pt => `<div class="phystest-day-card"><div><div class="text-strong">${escapeHtml(pt.testName)}</div><div class="hint-text">${escapeHtml(pt.time || '')} • ${escapeHtml(pt.evaluator || 'Prep. Física')}</div></div><span class="avail-pill avail-warn">Programada</span></div>`).join('')}
-          ${dayGrp.map(s => renderTrainingSessionCardHtml(s, 'group', null)).join('')}
+          ${dayGrp.map(s => renderTrainingSessionCardHtml(s, 'group', p.id)).join('')}
           ${dayInd.map(s => renderTrainingSessionCardHtml(s, 'individual', p.id)).join('')}
           ${(!dayGrp.length && !dayInd.length && !dayPhysTests.length) ? `<div class="hint-text">Sin entrenamientos ni pruebas asignadas en esta fecha.</div>` : ''}
         </div></div>
+        ${grpGrade.entries.length ? `<div class="panel-box stack-sm"><div class="fm-section-title mb-0"><span>Tus Notas de Entrenamiento Grupal (0–7)</span>${renderGroupGradePillHtml(grpGrade, false)}</div><div class="stack-sm">${grpGrade.entries.slice(0, 6).map(e => `<div class="dt-compact-session-row"><div><div class="text-strong" style="font-size:12.5px;">${escapeHtml(e.title)}</div><div class="hint-text">${escapeHtml(formatShortDateEs(e.date))} · ${escapeHtml(e.turn || 'Mañana')}</div></div>${renderGroupGradePillHtml(e.grade, false)}</div>`).join('')}</div></div>` : ''}
         ${playerPhysCards.length ? `<div class="panel-box stack-sm"><div class="fm-section-title mb-0"><span>Tus Pruebas Físicas</span></div><div class="dt-score-grid">${playerPhysCards.map(c => renderDtScoreCardHtml(c)).join('')}</div></div>` : ''}`;
     }
   } else if (activeCardTab === 'tests') {
@@ -1296,8 +1345,10 @@ function renderPlayerCard() {
       const clinTone = p.clinicalStatus === 'Óptimo' ? 'great' : (p.clinicalStatus === 'Lesión' || p.clinicalStatus === 'Probable Lesión') ? 'alert' : 'warn';
 
       body.innerHTML = `
+        ${renderPlayerSurveyAlertBannerHtml(p, false, TODAY, { alwaysShow: true })}
+
         <div class="dt-shortcut-bar">
-          <div class="dt-shortcut-text"><strong>Resumen simple de Resultados Médicos y Tests</strong> — Cada índice está traducido a un semáforo fácil de leer. Para cargar datos o ver el detalle técnico, entra al módulo correspondiente en <strong>Área Médica</strong>.</div>
+          <div class="dt-shortcut-text"><strong>Resumen simple de Área Médica</strong> — Cada índice está traducido a un semáforo fácil de leer. Para cargar datos o ver el detalle técnico, entra al módulo correspondiente en <strong>Área Médica</strong>.</div>
           <div class="dt-shortcut-actions">
             <button class="btn btn-xs btn-gold" onclick="jumpToPlayerInMedical(${p.id}, 'kinesio', 'mobility')">Kinesiología →</button>
             <button class="btn btn-xs" onclick="jumpToPlayerInMedical(${p.id}, 'nutrition', 'periodization')">Nutrición →</button>
@@ -1307,9 +1358,28 @@ function renderPlayerCard() {
 
         <div class="dt-traffic-grid">
           <div class="dt-traffic-tile">
-            <div class="dt-traffic-top"><span class="dt-traffic-lbl">Encuestas Hoy</span>${renderDtGradePillHtml(surveySt.isUpToDate ? 'Al día' : `Falta ${surveySt.pending.length}`, surveySt.isUpToDate ? 'great' : 'warn')}</div>
-            <div class="dt-traffic-val">${surveySt.isUpToDate ? 'Todo respondido' : escapeHtml(surveySt.pending.map(x => x.shortName).join(', '))}</div>
-            <div class="dt-traffic-sub">${surveySt.isUpToDate ? 'El jugador completó sus reportes.' : 'Pendiente por responder hoy.'}</div>
+            <div class="dt-traffic-top"><span class="dt-traffic-lbl">Encuestas Hoy</span>${renderDtGradePillHtml(
+              surveySt.state === 'complete'
+                ? `Completo (${surveySt.answered}/${surveySt.total})`
+                : surveySt.state === 'none'
+                  ? `Sin responder (0/${surveySt.total})`
+                  : `En progreso (${surveySt.answered}/${surveySt.total})`,
+              surveySt.state === 'complete' ? 'great' : surveySt.state === 'none' ? 'alert' : 'warn'
+            )}</div>
+            <div class="dt-traffic-val">${
+              surveySt.state === 'complete'
+                ? 'Todo respondido'
+                : surveySt.state === 'none'
+                  ? 'Nada respondido hoy'
+                  : `Falta: ${escapeHtml(surveySt.pending.map(x => x.shortName).join(', '))}`
+            }</div>
+            <div class="dt-traffic-sub">${
+              surveySt.state === 'complete'
+                ? 'El jugador completó sus reportes.'
+                : surveySt.state === 'none'
+                  ? `Faltan todos (${escapeHtml(surveySt.pending.map(x => x.shortName).join(', '))}).`
+                  : `Ya respondió ${surveySt.answered} de ${surveySt.total} tests.`
+            }</div>
           </div>
           <div class="dt-traffic-tile">
             <div class="dt-traffic-top"><span class="dt-traffic-lbl">Estado Clínico</span>${renderDtGradePillHtml(p.clinicalStatus, clinTone)}</div>
@@ -1376,15 +1446,25 @@ function renderPlayerCard() {
       const dayRpDone = hasPlayerAnsweredTestOnDate(p, 'srpe', selectedMedDate);
       const dayRqDone = hasPlayerAnsweredTestOnDate(p, 'restq36', selectedMedDate);
       const dayKeys = new Set(dayMedTests.map(t => t.instrument));
-      const cardStatePill = (done, key) => done ? `<span class="avail-pill avail-ok">Respondido</span>` : (dayKeys.has(key) ? `<span class="avail-pill avail-warn">Pendiente</span>` : '');
+      const trDayStatus = getPlayerTrainingStatusForDate(p, selectedMedDate);
+      const srpeLocked = !dayRpDone && !trDayStatus.canAnswerPostTraining;
+      const srpeReasonTxt = trDayStatus.hasSessions
+        ? `Bloqueado · Falta completar: ${trDayStatus.missingReasons.join(' · ')}`
+        : 'Bloqueado · Sin entrenamiento ni sesión de kinesiología programados en esta fecha';
+      const srpeGoKine = trDayStatus.primaryUnlockAction === 'kinesio';
+      const cardStatePill = (done, key, locked = false) => done
+        ? `<span class="avail-pill avail-ok">Completado · Solo lectura</span>`
+        : (locked
+            ? `<span class="avail-pill" style="background:#f1f5f9;color:#475569;border-color:#cbd5e1;">Bloqueado</span>`
+            : (dayKeys.has(key) ? `<span class="avail-pill avail-warn">Faltante hoy</span>` : ''));
 
       body.innerHTML = `
-        ${renderPlayerSurveyAlertBannerHtml(p, isPl, selectedMedDate)}
+        ${renderPlayerSurveyAlertBannerHtml(p, isPl, selectedMedDate, { alwaysShow: true })}
         <div class="inst-cards-grid">
-          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>¿Cómo llegas hoy? (Hooper)</span>${cardStatePill(dayHpDone, 'hooper')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastHp ? `${lastHp.total} / 28` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastHp ? gradeHooperForDt(lastHp).grade : '4 preguntas rápidas antes de entrenar'}</div></div><button class="btn btn-xs btn-primary" onclick="openMedicalTestModal('hooper', ${p.id}, '${selectedMedDate}')">${dayHpDone ? 'Cambiar' : '+ Responder'}</button></div>
-          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>Tu batería hoy (TQR)</span>${cardStatePill(dayTqDone, 'tqr')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastTq ? `${lastTq.score} / 20` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastTq ? gradeTqrForDt(lastTq).grade : '¿Cuánta energía recuperaste hoy?'}</div></div><button class="btn btn-xs btn-primary" onclick="openMedicalTestModal('tqr', ${p.id}, '${selectedMedDate}')">${dayTqDone ? 'Cambiar' : '+ Responder'}</button></div>
-          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>¿Qué tan duro estuvo? (s-RPE)</span>${cardStatePill(dayRpDone, 'srpe')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastRp ? `${lastRp.ua} UA` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastRp ? gradeSrpeForDt(lastRp, weekUa).grade : 'Minutos y nivel de esfuerzo (0 a 10)'}</div></div><button class="btn btn-xs btn-primary" onclick="openMedicalTestModal('srpe', ${p.id}, '${selectedMedDate}')">${dayRpDone ? 'Cambiar' : '+ Responder'}</button></div>
-          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>Balance de tu semana (RESTQ)</span>${cardStatePill(dayRqDone, 'restq36')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastRq ? `Bal: ${lastRq.balance > 0 ? '+' : ''}${lastRq.balance}` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastRq ? gradeRestqForDt(lastRq).grade : 'Cansancio vs cosas buenas de la semana'}</div></div><button class="btn btn-xs btn-primary" onclick="openMedicalTestModal('restq36', ${p.id}, '${selectedMedDate}')">${dayRqDone ? 'Cambiar' : '+ Responder'}</button></div>
+          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>¿Cómo dormiste y llegas hoy? (Hooper)</span>${cardStatePill(dayHpDone, 'hooper')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastHp ? `${lastHp.total} / 28` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${dayHpDone ? 'Completado · Solo lectura (no modificable)' : (lastHp ? gradeHooperForDt(lastHp).grade : 'Mañana · 4 preguntas rápidas antes de entrenar')}</div></div><button class="btn btn-xs ${dayHpDone ? '' : 'btn-primary'}" onclick="openMedicalTestModal('hooper', ${p.id}, '${selectedMedDate}')">${dayHpDone ? 'Ver enviado' : '+ Responder'}</button></div>
+          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>Tu batería hoy (TQR)</span>${cardStatePill(dayTqDone, 'tqr')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastTq ? `${lastTq.score} / 20` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${dayTqDone ? 'Completado · Solo lectura (no modificable)' : (lastTq ? gradeTqrForDt(lastTq).grade : 'Mañana · ¿Cuánta energía recuperaste hoy?')}</div></div><button class="btn btn-xs ${dayTqDone ? '' : 'btn-primary'}" onclick="openMedicalTestModal('tqr', ${p.id}, '${selectedMedDate}')">${dayTqDone ? 'Ver enviado' : '+ Responder'}</button></div>
+          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>¿Qué tan duro estuvo? (s-RPE)</span>${cardStatePill(dayRpDone, 'srpe', srpeLocked)}</div><div class="kpi-val tabular" style="font-size:18px;">${lastRp ? `${lastRp.ua} UA` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${dayRpDone ? 'Completado · Solo lectura (no modificable)' : (srpeLocked ? escapeHtml(srpeReasonTxt) : (lastRp ? gradeSrpeForDt(lastRp, weekUa).grade : 'Post-Entreno · Minutos y esfuerzo (0 a 10)'))}</div></div>${srpeLocked ? `<button class="btn btn-xs" onclick="${srpeGoKine ? "document.getElementById('playerDayAgendaBox')?.scrollIntoView({behavior:'smooth'})" : "switchPlayerCardTab('training')"}">${srpeGoKine ? 'Completar Kinesiología' : 'Ir a Entrenamiento'}</button>` : `<button class="btn btn-xs ${dayRpDone ? '' : 'btn-primary'}" onclick="openMedicalTestModal('srpe', ${p.id}, '${selectedMedDate}')">${dayRpDone ? 'Ver enviado' : '+ Responder'}</button>`}</div>
+          <div class="inst-action-card"><div><div class="fm-section-title mb-xs"><span>Balance de tu semana (RESTQ)</span>${cardStatePill(dayRqDone, 'restq36')}</div><div class="kpi-val tabular" style="font-size:18px;">${lastRq ? `Bal: ${lastRq.balance > 0 ? '+' : ''}${lastRq.balance}` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${dayRqDone ? 'Completado · Solo lectura (no modificable)' : (lastRq ? gradeRestqForDt(lastRq).grade : 'Cansancio vs cosas buenas de la semana')}</div></div><button class="btn btn-xs ${dayRqDone ? '' : 'btn-primary'}" onclick="openMedicalTestModal('restq36', ${p.id}, '${selectedMedDate}')">${dayRqDone ? 'Ver enviado' : '+ Responder'}</button></div>
         </div>
 
         <div class="form-grid-2">
@@ -1428,9 +1508,13 @@ function renderPlayerCard() {
         </div>
 
         ${renderMonthlyMedicalCalendarHtml('player', p.id)}
-        <div class="panel-box"><div class="fm-section-title"><span>Tu Agenda del ${escapeHtml(formatShortDateEs(selectedMedDate))}</span></div>
+        <div id="playerDayAgendaBox" class="panel-box"><div class="fm-section-title"><span>Tu Agenda del ${escapeHtml(formatShortDateEs(selectedMedDate))}</span></div>
           <div class="stack-sm">
-            ${dayMedTests.map(t => { const done = hasPlayerAnsweredTestOnDate(p, t.instrument, selectedMedDate); return `<div class="medtest-day-card ${done ? 'is-done' : ''}"><div><div class="text-strong">${escapeHtml(PLAYER_FRIENDLY_SURVEY_NAMES[t.instrument] || t.instrument)}</div><div class="hint-text">${escapeHtml(t.time || '')}</div></div><div style="display:flex; gap:8px; align-items:center;"><span class="avail-pill ${done ? 'avail-ok' : 'avail-warn'}">${done ? 'Respondido' : 'Pendiente'}</span><button type="button" class="btn btn-xs ${done ? '' : 'btn-primary'}" onclick="openMedicalTestModal('${t.instrument}', ${p.id}, '${selectedMedDate}')">${done ? 'Cambiar' : 'Responder'}</button></div></div>`; }).join('')}
+            ${dayMedTests.map(t => {
+              const done = hasPlayerAnsweredTestOnDate(p, t.instrument, selectedMedDate);
+              const locked = !done && t.instrument === 'srpe' && srpeLocked;
+              return `<div class="medtest-day-card ${done ? 'is-done' : ''}"><div><div class="text-strong">${escapeHtml(PLAYER_FRIENDLY_SURVEY_NAMES[t.instrument] || t.instrument)}</div><div class="hint-text">${locked ? escapeHtml(srpeReasonTxt) : escapeHtml(t.time || '')}</div></div><div style="display:flex; gap:8px; align-items:center;"><span class="avail-pill ${done ? 'avail-ok' : (locked ? '' : 'avail-warn')}">${done ? 'Completado' : (locked ? 'Bloqueado' : 'Faltante')}</span>${locked ? `<button type="button" class="btn btn-xs" onclick="${srpeGoKine ? "document.getElementById('playerDayAgendaBox')?.scrollIntoView({behavior:'smooth'})" : "switchPlayerCardTab('training')"}">${srpeGoKine ? 'Completar Kine' : 'Ir a Entreno'}</button>` : `<button type="button" class="btn btn-xs ${done ? '' : 'btn-primary'}" onclick="openMedicalTestModal('${t.instrument}', ${p.id}, '${selectedMedDate}')">${done ? 'Ver enviado' : 'Responder'}</button>`}</div></div>`;
+            }).join('')}
             ${dayKin.map(k => renderKinesioSessionCardHtml(k.s, k.sc, k.sc === 'individual' ? p.id : null)).join('')}
             ${(!dayMedTests.length && !dayKin.length) ? `<div class="hint-text">Sin cuestionarios ni sesiones de kinesiología programadas para este día.</div>` : ''}
           </div>
@@ -1554,15 +1638,522 @@ function renderPlayerCard() {
       <div class="panel-box"><div class="fm-section-title">Historial Partido a Partido</div><table class="squad-table table-compact"><thead><tr><th>Fecha</th><th>Tipo</th><th>Competencia</th><th>Rival</th><th>Pos.</th><th>Min</th><th>G/A</th><th>Videoanálisis Individual</th><th>Nota DT</th><th></th></tr></thead><tbody>${logs.map(l=>{ const isAn = l.analysisType === 'analyzed' || Boolean(l.videoStats), typeBadge = isAn ? `<span class="match-type-badge type-analyzed">Analizado</span>` : `<span class="match-type-badge type-basic">Básico</span>`, vs = l.videoStats, vidCell = vs ? `<span class="video-mini-pill">Rec:${vs.rec}</span> <span class="video-mini-pill">T:${vs.shotsOn}/${vs.shotsOff}</span> <span class="video-mini-pill">F:${vs.foulFavor}/${vs.foulContra}</span>` : `<span class="hint-text">Solo resultado</span>`; return `<tr><td class="tabular text-royal">${escapeHtml(l.date)}</td><td>${typeBadge}</td><td>${escapeHtml(l.competition)}</td><td class="text-strong">${escapeHtml(l.opponent)}</td><td>${escapeHtml(getPosObj(l.posCode).short)}</td><td class="tabular">${l.minutes}'</td><td class="tabular">${l.goals} / ${l.assists}</td><td>${vidCell}</td><td class="tabular"><span class="rating-pill ${ratingPillClass(l.coachRating)}">${Number(l.coachRating).toFixed(1)}</span></td><td><button class="btn btn-icon-del" onclick="deleteMatchLog('${l.id}')">&times;</button></td></tr>`; }).join('')||`<tr><td colspan="10" class="empty-state">Sin partidos registrados.</td></tr>`}</tbody></table></div>`;
   } else if (activeCardTab === 'medical') {
     const av = p.availability || { status: 'Disponible', reason: '', until: '', note: '' };
-    body.innerHTML = `<div class="panel-box"><div class="fm-section-title"><span>Estado de Disponibilidad y Clasificación Clínica</span><button class="btn btn-primary edit-only" onclick="openAvailabilityModal()">Editar Disponibilidad</button></div><div class="flex-between" style="justify-content:flex-start; gap:14px; flex-wrap:wrap; font-size:13.5px;"><div>${availBadgeHtml(p)}</div><div>${renderMedStatusBadgeHtml(p.clinicalStatus)}</div>${av.status==='No disponible'?`<div>Regreso: <strong class="tabular">${escapeHtml(av.until||'Sin fecha')}</strong></div>`:''}<div class="text-muted">${escapeHtml(av.note||'Sin observaciones.')}</div></div></div>
-      <div class="form-grid-2"><div class="panel-box"><div class="fm-section-title">Contacto de Emergencia</div><div class="stack-sm"><div><label class="field-label">Nombre</label><input id="edEmName" class="input-control" value="${escapeHtml(p.emergency.name)}" /></div><div><label class="field-label">Parentesco</label><input id="edEmRel" class="input-control" value="${escapeHtml(p.emergency.relation)}" /></div><div><label class="field-label">Teléfono</label><input id="edEmPhone" class="input-control" value="${escapeHtml(p.emergency.phone)}" /></div><div><label class="field-label">Notas</label><input id="edEmNotes" class="input-control" value="${escapeHtml(p.emergency.notes||'')}" /></div></div></div>
-      <div class="panel-box"><div class="fm-section-title">Registro Médico</div><div class="stack-sm"><div class="form-grid-2"><div><label class="field-label">Estado</label><select id="edMedStatus" class="input-control"><option value="Apto" ${p.medical.status==='Apto'?'selected':''}>Apto</option><option value="Precaución" ${p.medical.status==='Precaución'?'selected':''}>Precaución</option><option value="Lesionado" ${p.medical.status==='Lesionado'?'selected':''}>Lesionado</option></select></div><div><label class="field-label">Fecha</label><input type="date" id="edMedDate" class="input-control" value="${TODAY}" /></div></div><div class="form-grid-2"><div><label class="field-label">Sangre</label><input id="edMedBlood" class="input-control" value="${escapeHtml(p.medical.blood)}" /></div><div><label class="field-label">Alergias</label><input id="edMedAllergies" class="input-control" value="${escapeHtml(p.medical.allergies)}" /></div></div><div><label class="field-label">Observaciones</label><textarea id="edMedNotes" class="input-control" rows="2">${escapeHtml(p.medical.notes)}</textarea></div></div></div></div>
-      <div style="display:flex; justify-content:flex-end;"><button class="btn btn-primary edit-only" onclick="saveMedicalAndEmergency()">Guardar Ficha Médica y Emergencia</button></div>`;
+    const em = p.emergency || { name: '', relation: '', phone: '', notes: '' };
+    const med = p.medical || { status: 'Apto', blood: '', allergies: 'Ninguna', lastCheck: TODAY, notes: '' };
+    const emWaUrl = buildWhatsAppUrl(em.phone, `Hola ${em.name || ''}, te contactamos del Cuerpo Técnico por una consulta respecto a ${p.name} (#${p.number}).`);
+    const emDigits = String(em.phone || '').replace(/\D/g, '');
+    const playerWaUrl = buildWhatsAppUrl(p.phone, `Hola ${p.name}, te escribimos desde el Cuerpo Técnico.`);
+    const waSvg = `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.52 3.48A11.82 11.82 0 0 0 12.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.96L0 24l6.31-1.65a11.86 11.86 0 0 0 5.75 1.47h.01c6.55 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.44ZM12.07 21.8h-.01a9.88 9.88 0 0 1-5.04-1.38l-.36-.21-3.75.98 1-3.65-.24-.37a9.86 9.86 0 0 1-1.52-5.27c0-5.46 4.44-9.9 9.91-9.9 2.64 0 5.13 1.03 7 2.9a9.83 9.83 0 0 1 2.9 7c0 5.46-4.44 9.9-9.89 9.9Zm5.43-7.42c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.16-.17.2-.35.22-.64.08-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.76-1.66-2.06-.18-.3-.02-.46.13-.6.13-.13.3-.35.44-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.61-.92-2.21-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.08-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.21 3.08.15.2 2.1 3.2 5.08 4.49.71.3 1.26.49 1.7.62.71.23 1.36.2 1.88.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.34Z"/></svg>`;
+
+    const subtabBarHtml = `<div class="em-subtab-bar">
+      <div class="em-subtab-pills">
+        <button type="button" class="em-subtab-btn ${activeEmergencySubTab === 'plaque' ? 'active' : ''}" onclick="setEmergencySubTab('plaque')">Placa de Emergencia</button>
+        <button type="button" class="em-subtab-btn edit-only ${activeEmergencySubTab === 'edit' ? 'active' : ''}" onclick="setEmergencySubTab('edit')">Editar Datos</button>
+      </div>
+      <span class="hint-text">${activeEmergencySubTab === 'plaque' ? 'Vista protegida solo lectura · Usa la pestaña "Editar Datos" para modificar.' : 'Modo edición activo · Guarda los cambios para volver a la placa.'}</span>
+    </div>`;
+
+    if (activeEmergencySubTab === 'edit' && !isReadOnlyUser()) {
+      body.innerHTML = `${subtabBarHtml}
+        <div class="panel-box"><div class="fm-section-title"><span>Estado de Disponibilidad</span><button class="btn btn-primary edit-only" onclick="openAvailabilityModal()">Cambiar Disponibilidad</button></div><div class="flex-between" style="justify-content:flex-start; gap:14px; flex-wrap:wrap; font-size:13.5px;"><div>${availBadgeHtml(p)}</div><div>${renderMedStatusBadgeHtml(p.clinicalStatus)}</div>${av.status==='No disponible'?`<div>Regreso: <strong class="tabular">${escapeHtml(av.until||'Sin fecha')}</strong></div>`:''}<div class="text-muted">${escapeHtml(av.note||'Sin observaciones.')}</div></div></div>
+        <div class="form-grid-2">
+          <div class="panel-box">
+            <div class="fm-section-title">Contacto de Emergencia</div>
+            <div class="stack-sm">
+              <div><label class="field-label">Nombre de la persona a contactar</label><input id="edEmName" class="input-control" value="${escapeHtml(em.name||'')}" placeholder="Ej. Giselle Sepúlveda" /></div>
+              <div><label class="field-label">Parentesco / Relación</label><input id="edEmRel" class="input-control" value="${escapeHtml(em.relation||'')}" placeholder="Ej. Madre, Padre, Pareja" /></div>
+              <div><label class="field-label">Teléfono de Emergencia (con código país para WhatsApp)</label><input id="edEmPhone" class="input-control tabular" value="${escapeHtml(em.phone||'')}" placeholder="Ej. +56912345678" /></div>
+              <div><label class="field-label">Teléfono del Jugador</label><input id="edEmPlayerPhone" class="input-control tabular" value="${escapeHtml(p.phone||'')}" placeholder="Ej. +56912345678" /></div>
+              <div><label class="field-label">Indicaciones / Notas de Emergencia</label><input id="edEmNotes" class="input-control" value="${escapeHtml(em.notes||'')}" placeholder="Ej. Previsión, clínica preferente o indicaciones..." /></div>
+            </div>
+          </div>
+          <div class="panel-box">
+            <div class="fm-section-title">Información Médica Crítica</div>
+            <div class="stack-sm">
+              <div class="form-grid-2">
+                <div><label class="field-label">Estado Médico</label><select id="edMedStatus" class="input-control"><option value="Apto" ${med.status==='Apto'?'selected':''}>Apto</option><option value="Precaución" ${med.status==='Precaución'?'selected':''}>Precaución</option><option value="Lesionado" ${med.status==='Lesionado'?'selected':''}>Lesionado</option></select></div>
+                <div><label class="field-label">Fecha Chequeo</label><input type="date" id="edMedDate" class="input-control" value="${escapeHtml(med.lastCheck || TODAY)}" /></div>
+              </div>
+              <div class="form-grid-2">
+                <div><label class="field-label">Grupo Sanguíneo</label><input id="edMedBlood" class="input-control" value="${escapeHtml(med.blood||'')}" placeholder="Ej. O+" /></div>
+                <div><label class="field-label">Alergias</label><input id="edMedAllergies" class="input-control" value="${escapeHtml(med.allergies||'')}" placeholder="Ej. Ninguna / Penicilina" /></div>
+              </div>
+              <div><label class="field-label">Observaciones Médicas</label><textarea id="edMedNotes" class="input-control" rows="3">${escapeHtml(med.notes||'')}</textarea></div>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn" onclick="setEmergencySubTab('plaque')">Cancelar</button>
+          <button type="button" class="btn btn-primary edit-only" onclick="saveMedicalAndEmergency()">Guardar Datos de Emergencias</button>
+        </div>`;
+    } else {
+      body.innerHTML = `${subtabBarHtml}
+        <div class="em-plaque-card">
+          <div class="em-plaque-banner">
+            <div>
+              <div class="em-plaque-kicker"><span class="em-plaque-dot"></span>Placa de Contacto de Emergencia</div>
+              <div class="em-plaque-player">#${p.number} ${escapeHtml(p.name)}</div>
+            </div>
+            <div class="em-plaque-chips">
+              <span class="em-blood-badge">Sangre: ${escapeHtml(med.blood || 'Sin registrar')}</span>
+              <span class="em-allergy-badge">Alergias: ${escapeHtml(med.allergies || 'Ninguna')}</span>
+              ${availBadgeHtml(p)}
+              ${renderMedStatusBadgeHtml(p.clinicalStatus)}
+            </div>
+          </div>
+          <div class="em-plaque-body">
+            <div class="em-primary-contact">
+              <div>
+                <div class="em-contact-label">En caso de emergencia contactar a</div>
+                <div class="em-contact-name">${escapeHtml(em.name || 'Sin contacto registrado')}</div>
+                <span class="em-contact-rel">${escapeHtml(em.relation || 'Parentesco sin indicar')}</span>
+                <div class="em-contact-phone">${escapeHtml(em.phone || 'Teléfono sin registrar')}</div>
+                ${em.notes ? `<div class="hint-text" style="margin-top:6px;">${escapeHtml(em.notes)}</div>` : ''}
+              </div>
+              <div class="em-contact-actions">
+                ${emWaUrl
+                  ? `<a class="btn-whatsapp" href="${escapeHtml(emWaUrl)}" target="_blank" rel="noopener noreferrer">${waSvg}<span>Contactar por WhatsApp</span></a>`
+                  : `<span class="btn-whatsapp is-disabled">${waSvg}<span>Sin teléfono para WhatsApp</span></span>`}
+                ${emDigits.length >= 7
+                  ? `<a class="btn-call-em" href="tel:${escapeHtml(emDigits)}">Llamar</a>`
+                  : ''}
+              </div>
+            </div>
+
+            <div class="em-info-grid">
+              <div class="em-info-tile">
+                <span class="em-info-tile-lbl">Teléfono del Jugador</span>
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                  <span class="em-info-tile-val tabular">${escapeHtml(p.phone || 'Sin registrar')}</span>
+                  ${playerWaUrl ? `<a class="btn-whatsapp btn-wa-sm" href="${escapeHtml(playerWaUrl)}" target="_blank" rel="noopener noreferrer">${waSvg}<span>WhatsApp</span></a>` : ''}
+                </div>
+              </div>
+              <div class="em-info-tile">
+                <span class="em-info-tile-lbl">Estado Médico y Chequeo</span>
+                <span class="em-info-tile-val">${escapeHtml(med.status || 'Apto')} <span class="hint-text tabular">· ${escapeHtml(med.lastCheck || '-')}</span></span>
+              </div>
+              <div class="em-info-tile">
+                <span class="em-info-tile-lbl">Observaciones Médicas</span>
+                <span class="em-info-tile-val" style="font-size:13px; font-weight:600;">${escapeHtml(med.notes || 'Sin observaciones médicas registradas.')}</span>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
   } else if (activeCardTab === 'history') {
-    const visibleHist = isPl ? p.history.filter(h => !h.staffOnly) : p.history;
-    body.innerHTML = `<div class="panel-box"><div class="fm-section-title">Historial Completo de Fechas</div><div class="timeline-list">${visibleHist.map(h=>`<div class="timeline-item ${h.type==='test'?'is-test':h.type==='med'?'is-med':''}"><div class="timeline-top"><span class="timeline-cat">${escapeHtml(h.category)}${h.staffOnly ? ' · Solo CT' : ''}</span><span class="tabular">${escapeHtml(h.date)}</span></div><div class="timeline-summary">${escapeHtml(h.summary)}</div>${h.note?`<div class="timeline-note">${escapeHtml(h.note)}</div>`:''}</div>`).join('')||`<div class="empty-state">Sin registros.</div>`}</div></div>`;
+    body.innerHTML = renderPlayerCategorizedHistoryHtml(p, isPl);
   }
   applyReadOnlyUiState();
+}
+
+const PLAYER_HISTORY_CATEGORIES = [
+  { key: 'ind_training', label: 'Entrenamiento Individual', shortLabel: 'Entr. Individual', toneCls: 'hist-tone-ind' },
+  { key: 'grp_training', label: 'Entrenamiento Grupal', shortLabel: 'Entr. Grupal', toneCls: 'hist-tone-grp' },
+  { key: 'physical_tests', label: 'Pruebas Físicas', shortLabel: 'Pruebas Físicas', toneCls: 'hist-tone-phys' },
+  { key: 'wellness_tests', label: 'Tests de Bienestar', shortLabel: 'Tests', toneCls: 'hist-tone-well' },
+  { key: 'medical_updates', label: 'Actualización Médica', shortLabel: 'Médico', toneCls: 'hist-tone-med' },
+  { key: 'general', label: 'Partidos y Ficha', shortLabel: 'Partidos y Ficha', toneCls: 'hist-tone-gen' },
+];
+
+let playerHistoryFilterCat = 'all';
+let playerHistoryViewMode = 'grouped';
+let playerHistorySortOrder = 'desc';
+let playerHistorySearchQuery = '';
+
+function classifyHistoryCategory(h) {
+  const cat = String(h?.category || '').toLowerCase();
+  if (cat.includes('entrenamiento individual') || cat.includes('carga de entrenamiento')) return 'ind_training';
+  if (cat.includes('entrenamiento grupal')) return 'grp_training';
+  if (
+    cat.includes('hooper') ||
+    cat.includes('tqr') ||
+    cat.includes('s-rpe') ||
+    cat.includes('srpe') ||
+    cat.includes('restq') ||
+    cat.includes('carga interna')
+  ) {
+    return 'wellness_tests';
+  }
+  if (
+    cat.includes('médic') ||
+    cat.includes('medic') ||
+    cat.includes('kinesiolog') ||
+    cat.includes('disponibilidad') ||
+    cat.includes('emergencia') ||
+    cat.includes('lesión') ||
+    cat.includes('lesion') ||
+    h?.type === 'med'
+  ) {
+    return 'medical_updates';
+  }
+  if (
+    cat.includes('batería') ||
+    cat.includes('bateria') ||
+    cat.includes('físic') ||
+    cat.includes('fisic') ||
+    cat.includes('sprint') ||
+    cat.includes('nordbord') ||
+    cat.includes('forceframe') ||
+    cat.includes('plataforma') ||
+    cat.includes('cmj') ||
+    cat.includes('prueba') ||
+    h?.type === 'test'
+  ) {
+    return 'physical_tests';
+  }
+  return 'general';
+}
+
+function buildPlayerCategorizedHistory(p, isPl) {
+  ensurePlayerMedicalData(p);
+  const items = [];
+  const rawHist = Array.isArray(p.history) ? p.history : [];
+  const visibleHist = isPl ? rawHist.filter(h => !h.staffOnly) : rawHist;
+  const indByDateTitle = new Map();
+  (p.individualTrainings || []).forEach(s => {
+    indByDateTitle.set(`${s.date}|${String(s.title || '').trim().toLowerCase()}`, s);
+  });
+
+  const seenIndKeys = new Set();
+  const seenMedInstDates = new Set();
+  const seenPhysDates = new Set();
+
+  visibleHist.forEach((h, idx) => {
+    const catKey = classifyHistoryCategory(h);
+    const dateIso = String(h.date || TODAY);
+    const subLabel = String(h.category || 'Registro');
+    const summary = String(h.summary || '');
+    const note = String(h.note || '');
+    let rightText = h.staffOnly ? 'Solo CT' : '';
+    let rightCls = 'hist-status-muted';
+
+    if (catKey === 'ind_training') {
+      const titleCandidate = summary.split('(')[0].trim().toLowerCase();
+      const matched = indByDateTitle.get(`${dateIso}|${titleCandidate}`);
+      if (matched) {
+        seenIndKeys.add(`${matched.date}|${String(matched.title || '').trim().toLowerCase()}`);
+        rightText = matched.completed ? 'Completado' : 'Pendiente';
+        rightCls = matched.completed ? 'hist-status-ok' : 'hist-status-warn';
+      }
+    } else if (catKey === 'wellness_tests') {
+      const lc = subLabel.toLowerCase();
+      if (lc.includes('hooper')) seenMedInstDates.add(`hooper|${dateIso}`);
+      else if (lc.includes('tqr')) seenMedInstDates.add(`tqr|${dateIso}`);
+      else if (lc.includes('s-rpe') || lc.includes('srpe') || lc.includes('carga interna')) seenMedInstDates.add(`srpe|${dateIso}`);
+      else if (lc.includes('restq')) seenMedInstDates.add(`restq36|${dateIso}`);
+    } else if (catKey === 'physical_tests') {
+      seenPhysDates.add(`${dateIso}|${subLabel.toLowerCase()}`);
+    }
+
+    items.push({
+      id: `h_${idx}_${dateIso}`,
+      date: dateIso,
+      catKey,
+      subLabel,
+      summary,
+      note,
+      rightText,
+      rightCls,
+      orderIdx: idx,
+    });
+  });
+
+  // Ensure every individual training session appears even if created/synced without a history row
+  (p.individualTrainings || []).forEach((s, idx) => {
+    const k = `${s.date}|${String(s.title || '').trim().toLowerCase()}`;
+    if (seenIndKeys.has(k)) return;
+    seenIndKeys.add(k);
+    items.push({
+      id: `ind_${s.id || idx}`,
+      date: s.date || TODAY,
+      catKey: 'ind_training',
+      subLabel: `Entrenamiento Individual · ${s.turn || 'Sesión'}`,
+      summary: `${s.title || 'Sesión Individual'} (${(s.activities || []).length} act. · Carga ${s.load || 'Media'})`,
+      note: s.notes || (s.completedAt ? `Completado el ${formatShortDateEs(s.completedAt)}` : ''),
+      rightText: s.completed ? 'Completado' : 'Pendiente',
+      rightCls: s.completed ? 'hist-status-ok' : 'hist-status-warn',
+      orderIdx: 1000 + idx,
+    });
+  });
+
+  // Include group training sessions (with player 0–7 grade and completion status)
+  (appState.groupTrainings || []).forEach((g, idx) => {
+    const pGrade = getPlayerGroupGradeInSession(g, p.id);
+    const doneByPlayer = isGroupSessionCompletedByPlayer(g, p.id);
+    const noteParts = [];
+    if (doneByPlayer) noteParts.push('Completado por el jugador');
+    if (g.notes) noteParts.push(g.notes);
+    items.push({
+      id: `grp_${g.id || idx}`,
+      date: g.date || TODAY,
+      catKey: 'grp_training',
+      subLabel: `Entrenamiento Grupal · ${g.turn || 'Sesión'}`,
+      summary: `${g.title || 'Sesión Grupal'} (${(g.activities || []).length} act. · Carga ${g.load || 'Media'})`,
+      note: noteParts.join(' · '),
+      rightText: pGrade !== null ? `Nota ${pGrade.toFixed(1)} / 7.0` : (doneByPlayer ? 'Completado' : ''),
+      rightCls: pGrade !== null ? (pGrade >= 5 ? 'hist-status-ok' : 'hist-status-warn') : (doneByPlayer ? 'hist-status-ok' : 'hist-status-muted'),
+      orderIdx: 2000 + idx,
+    });
+  });
+
+  // Ensure wellness tests submitted from mobile / cloud appear even if not pushed to p.history
+  const ma = p.medicalAssessments || { hooper: [], tqr: [], srpe: [], restq36: [] };
+  (ma.hooper || []).forEach((e, idx) => {
+    if (seenMedInstDates.has(`hooper|${e.date}`)) return;
+    seenMedInstDates.add(`hooper|${e.date}`);
+    items.push({
+      id: `hp_${e.id || idx}`,
+      date: e.date || TODAY,
+      catKey: 'wellness_tests',
+      subLabel: 'Índice de Hooper (Sueño y Bienestar)',
+      summary: `Puntaje ${e.total}/28 · Sueño ${e.sleep} · Fatiga ${e.fatigue} · Estrés ${e.stress} · DOMS ${e.doms}`,
+      note: e.time ? `Registrado ${e.time}` : '',
+      rightText: `${e.total} / 28`,
+      rightCls: e.total >= 18 ? 'hist-tone-med' : e.total >= 13 ? 'hist-status-warn' : 'hist-status-ok',
+      orderIdx: 3000 + idx,
+    });
+  });
+  (ma.tqr || []).forEach((e, idx) => {
+    if (seenMedInstDates.has(`tqr|${e.date}`)) return;
+    seenMedInstDates.add(`tqr|${e.date}`);
+    items.push({
+      id: `tq_${e.id || idx}`,
+      date: e.date || TODAY,
+      catKey: 'wellness_tests',
+      subLabel: 'TQR (Recuperación)',
+      summary: `Puntaje TQR ${e.score}/20 (${e.score >= 13 ? 'Recuperación adecuada' : 'Recuperación insuficiente'})`,
+      note: e.time ? `Registrado ${e.time}` : '',
+      rightText: `${e.score} / 20`,
+      rightCls: e.score >= 13 ? 'hist-status-ok' : 'hist-status-warn',
+      orderIdx: 3100 + idx,
+    });
+  });
+  (ma.srpe || []).forEach((e, idx) => {
+    if (seenMedInstDates.has(`srpe|${e.date}`)) return;
+    seenMedInstDates.add(`srpe|${e.date}`);
+    items.push({
+      id: `rp_${e.id || idx}`,
+      date: e.date || TODAY,
+      catKey: 'wellness_tests',
+      subLabel: 'Carga Post-Entreno (s-RPE)',
+      summary: `Carga interna ${e.ua} UA · RPE ${e.rpe} × ${e.minutes} min`,
+      note: e.time ? `Registrado ${e.time}` : '',
+      rightText: `${e.ua} UA`,
+      rightCls: e.ua >= 600 ? 'hist-status-warn' : 'hist-status-ok',
+      orderIdx: 3200 + idx,
+    });
+  });
+  (ma.restq36 || []).forEach((e, idx) => {
+    if (seenMedInstDates.has(`restq36|${e.date}`)) return;
+    seenMedInstDates.add(`restq36|${e.date}`);
+    items.push({
+      id: `rq_${e.id || idx}`,
+      date: e.date || TODAY,
+      catKey: 'wellness_tests',
+      subLabel: 'RESTQ-Sport-36',
+      summary: `Estrés ${e.stressAvg}/6 · Recuperación ${e.recoveryAvg}/6 · Balance ${e.balance >= 0 ? '+' : ''}${e.balance}`,
+      note: e.time ? `Registrado ${e.time}` : '',
+      rightText: `Bal. ${e.balance >= 0 ? '+' : ''}${e.balance}`,
+      rightCls: e.balance >= 1 ? 'hist-status-ok' : e.balance >= 0 ? 'hist-status-warn' : 'hist-tone-med',
+      orderIdx: 3300 + idx,
+    });
+  });
+
+  // Ensure physicalTests entries appear if missing from p.history
+  (p.physicalTests || []).forEach((pt, idx) => {
+    if (isPl && isStaffOnlyPhysicalEntry(pt)) return;
+    const label = pt.protocolLabel || 'Batería Física Estándar';
+    if (seenPhysDates.has(`${pt.date}|${label.toLowerCase()}`)) return;
+    seenPhysDates.add(`${pt.date}|${label.toLowerCase()}`);
+    const summaryLine = pt.summaryLine || [
+      pt.sprint30 ? `30m: ${pt.sprint30}s` : '',
+      pt.yoyo ? `Yo-Yo: Nv ${pt.yoyo}` : '',
+      pt.cmj ? `CMJ: ${pt.cmj}cm` : '',
+      pt.agility ? `T-Test: ${pt.agility}s` : '',
+      pt.fat ? `Grasa: ${pt.fat}%` : '',
+    ].filter(Boolean).join(' · ') || 'Prueba física registrada';
+    items.push({
+      id: `pt_${pt.id || idx}`,
+      date: pt.date || TODAY,
+      catKey: 'physical_tests',
+      subLabel: label,
+      summary: summaryLine,
+      note: [pt.evaluator ? `Evaluado por ${pt.evaluator}` : '', pt.notes || ''].filter(Boolean).join(' · '),
+      rightText: pt.staffOnly ? 'Solo CT' : '',
+      rightCls: 'hist-status-muted',
+      orderIdx: 4000 + idx,
+    });
+  });
+
+  return items;
+}
+
+function renderPlayerHistoryRowsHtml(items, showCategoryInRow = false) {
+  const catMetaMap = Object.fromEntries(PLAYER_HISTORY_CATEGORIES.map(c => [c.key, c]));
+  return items.map(item => {
+    const catMeta = catMetaMap[item.catKey] || PLAYER_HISTORY_CATEGORIES[5];
+    const showDistinctSub = item.subLabel && item.subLabel.toLowerCase() !== catMeta.label.toLowerCase();
+    return `<div class="hist-row">
+      <div class="hist-row-date">${escapeHtml(item.date)}</div>
+      <div class="hist-row-main">
+        <div class="hist-row-kicker">
+          ${showCategoryInRow ? `<span class="${catMeta.toneCls}">${escapeHtml(catMeta.label)}</span>${showDistinctSub ? `<span class="hist-sep">·</span><span class="hist-subcat">${escapeHtml(item.subLabel)}</span>` : ''}` : `<span class="${catMeta.toneCls}">${escapeHtml(item.subLabel)}</span>`}
+        </div>
+        <div class="hist-row-summary">${escapeHtml(item.summary)}</div>
+        ${item.note ? `<div class="hist-row-note">${escapeHtml(item.note)}</div>` : ''}
+      </div>
+      <div class="hist-row-right ${item.rightCls || ''}">${escapeHtml(item.rightText || '')}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderPlayerHistoryContentInnerHtml(p, isPl) {
+  const allItems = buildPlayerCategorizedHistory(p, isPl);
+  const q = playerHistorySearchQuery.trim().toLowerCase();
+
+  let filtered = allItems.filter(it => {
+    if (playerHistoryFilterCat !== 'all' && it.catKey !== playerHistoryFilterCat) return false;
+    if (!q) return true;
+    return (
+      it.date.toLowerCase().includes(q) ||
+      it.subLabel.toLowerCase().includes(q) ||
+      it.summary.toLowerCase().includes(q) ||
+      it.note.toLowerCase().includes(q)
+    );
+  });
+
+  filtered.sort((a, b) => {
+    const cmp = a.date.localeCompare(b.date);
+    if (cmp !== 0) return playerHistorySortOrder === 'desc' ? -cmp : cmp;
+    return a.orderIdx - b.orderIdx;
+  });
+
+  if (!filtered.length) {
+    return `<div class="empty-state" style="padding:28px 16px;">No hay registros en esta categoría${q ? ` que coincidan con "${escapeHtml(playerHistorySearchQuery.trim())}"` : ''}.</div>`;
+  }
+
+  // Single category selected -> render clean unified block
+  if (playerHistoryFilterCat !== 'all') {
+    const meta = PLAYER_HISTORY_CATEGORIES.find(c => c.key === playerHistoryFilterCat) || PLAYER_HISTORY_CATEGORIES[0];
+    const latestDate = filtered[0]?.date || '';
+    return `<div class="hist-group-block">
+      <div class="hist-group-head">
+        <span class="hist-group-title ${meta.toneCls}">${escapeHtml(meta.label)}</span>
+        <span class="hist-group-meta">${filtered.length} ${filtered.length === 1 ? 'registro' : 'registros'}${latestDate ? ` · ${playerHistorySortOrder === 'desc' ? 'Último' : 'Primero'}: ${escapeHtml(formatShortDateEs(latestDate))}` : ''}</span>
+      </div>
+      <div class="hist-rows">${renderPlayerHistoryRowsHtml(filtered, false)}</div>
+    </div>`;
+  }
+
+  // All categories + Grouped by Category view
+  if (playerHistoryViewMode === 'grouped') {
+    const blocks = PLAYER_HISTORY_CATEGORIES.map(meta => {
+      const catItems = filtered.filter(it => it.catKey === meta.key);
+      if (!catItems.length) return '';
+      const edgeDate = catItems[0]?.date || '';
+      return `<section class="hist-group-block">
+        <div class="hist-group-head">
+          <span class="hist-group-title ${meta.toneCls}">${escapeHtml(meta.label)}</span>
+          <span class="hist-group-meta">${catItems.length} ${catItems.length === 1 ? 'registro' : 'registros'}${edgeDate ? ` · ${playerHistorySortOrder === 'desc' ? 'Último' : 'Primero'}: ${escapeHtml(formatShortDateEs(edgeDate))}` : ''}</span>
+        </div>
+        <div class="hist-rows">${renderPlayerHistoryRowsHtml(catItems, false)}</div>
+      </section>`;
+    }).filter(Boolean).join('');
+    return `<div class="hist-groups-stack">${blocks}</div>`;
+  }
+
+  // Chronological Timeline grouped by Date
+  const byDate = new Map();
+  filtered.forEach(it => {
+    if (!byDate.has(it.date)) byDate.set(it.date, []);
+    byDate.get(it.date).push(it);
+  });
+  const dateBlocks = Array.from(byDate.entries()).map(([dateIso, dayItems]) => `
+    <section class="hist-group-block">
+      <div class="hist-group-head">
+        <span class="hist-group-title">${escapeHtml(formatShortDateEs(dateIso))} <span class="hint-text tabular" style="font-weight:500; margin-left:6px;">${escapeHtml(dateIso)}</span></span>
+        <span class="hist-group-meta">${dayItems.length} ${dayItems.length === 1 ? 'evento' : 'eventos'}</span>
+      </div>
+      <div class="hist-rows">${renderPlayerHistoryRowsHtml(dayItems, true)}</div>
+    </section>
+  `).join('');
+  return `<div class="hist-groups-stack">${dateBlocks}</div>`;
+}
+
+function renderPlayerCategorizedHistoryHtml(p, isPl) {
+  const allItems = buildPlayerCategorizedHistory(p, isPl);
+  const counts = {};
+  PLAYER_HISTORY_CATEGORIES.forEach(c => { counts[c.key] = 0; });
+  allItems.forEach(it => { counts[it.catKey] = (counts[it.catKey] || 0) + 1; });
+  const activeCatCount = PLAYER_HISTORY_CATEGORIES.filter(c => counts[c.key] > 0).length;
+
+  return `<div class="panel-box hist-shell">
+    <div class="hist-header-row">
+      <div class="hist-header-meta">
+        <span class="hist-title">Historial de Fechas</span>
+        <span class="hist-subtitle">${allItems.length} ${allItems.length === 1 ? 'registro' : 'registros'} · ${activeCatCount} ${activeCatCount === 1 ? 'categoría' : 'categorías'}</span>
+      </div>
+      <div class="hist-controls">
+        <input
+          type="search"
+          class="hist-search-input"
+          placeholder="Buscar fecha, prueba, sesión..."
+          value="${escapeHtml(playerHistorySearchQuery)}"
+          oninput="onPlayerHistorySearch(this.value)"
+        />
+        <div class="hist-seg" role="tablist" aria-label="Modo de orden del historial">
+          <button type="button" class="hist-seg-btn ${playerHistoryViewMode === 'grouped' ? 'active' : ''}" onclick="setPlayerHistoryViewMode('grouped')">Por Categoría</button>
+          <button type="button" class="hist-seg-btn ${playerHistoryViewMode === 'timeline' ? 'active' : ''}" onclick="setPlayerHistoryViewMode('timeline')">Por Fecha</button>
+        </div>
+        <button type="button" class="hist-sort-btn" onclick="togglePlayerHistorySortOrder()">
+          ${playerHistorySortOrder === 'desc' ? 'Más reciente ↓' : 'Más antiguo ↑'}
+        </button>
+      </div>
+    </div>
+
+    <div class="hist-cat-bar" role="tablist" aria-label="Filtrar historial por categoría">
+      <button type="button" class="hist-cat-tab ${playerHistoryFilterCat === 'all' ? 'active' : ''}" onclick="setPlayerHistoryFilterCat('all')">
+        <span>Todos</span>
+        <span class="hist-cat-count">${allItems.length}</span>
+      </button>
+      ${PLAYER_HISTORY_CATEGORIES.map(c => `
+        <button type="button" class="hist-cat-tab ${playerHistoryFilterCat === c.key ? 'active' : ''}" onclick="setPlayerHistoryFilterCat('${c.key}')">
+          <span>${escapeHtml(c.shortLabel)}</span>
+          <span class="hist-cat-count">${counts[c.key] || 0}</span>
+        </button>
+      `).join('')}
+    </div>
+
+    <div id="playerHistoryContent">
+      ${renderPlayerHistoryContentInnerHtml(p, isPl)}
+    </div>
+  </div>`;
+}
+
+function setPlayerHistoryFilterCat(catKey) {
+  playerHistoryFilterCat = catKey || 'all';
+  if (activeCardTab === 'history') renderPlayerCard();
+}
+
+function setPlayerHistoryViewMode(mode) {
+  playerHistoryViewMode = mode === 'timeline' ? 'timeline' : 'grouped';
+  if (playerHistoryViewMode === 'timeline' && playerHistoryFilterCat !== 'all') {
+    playerHistoryFilterCat = 'all';
+  }
+  if (activeCardTab === 'history') renderPlayerCard();
+}
+
+function togglePlayerHistorySortOrder() {
+  playerHistorySortOrder = playerHistorySortOrder === 'desc' ? 'asc' : 'desc';
+  if (activeCardTab === 'history') renderPlayerCard();
+}
+
+function onPlayerHistorySearch(val) {
+  playerHistorySearchQuery = String(val || '');
+  const container = document.getElementById('playerHistoryContent');
+  const p = appState.squad.find(x => x.id === activePlayerId);
+  if (!container || !p) return;
+  container.innerHTML = renderPlayerHistoryContentInnerHtml(p, isPlayerUser());
 }
 
 // ===== MODALES FICHA JUGADOR =====
@@ -1626,11 +2217,14 @@ function saveMedicalAndEmergency() {
   if (!requireEditPermission()) return;
   const p = appState.squad.find(x => x.id === activePlayerId); if (!p) return;
   const prev = p.medical.status;
+  const playerPhoneEl = document.getElementById('edEmPlayerPhone');
+  if (playerPhoneEl) p.phone = playerPhoneEl.value.trim();
   p.emergency = { name: document.getElementById('edEmName').value.trim(), relation: document.getElementById('edEmRel').value.trim(), phone: document.getElementById('edEmPhone').value.trim(), notes: document.getElementById('edEmNotes').value.trim() };
   const ns = document.getElementById('edMedStatus').value, dv = document.getElementById('edMedDate').value || TODAY, notes = document.getElementById('edMedNotes').value.trim();
   p.medical = { status: ns, blood: document.getElementById('edMedBlood').value.trim(), allergies: document.getElementById('edMedAllergies').value.trim(), lastCheck: dv, notes };
-  p.history.unshift({ date: dv, type: 'med', category: 'Actualización Médica', summary: `Estado: ${prev !== ns ? prev + ' → ' + ns : ns}`, note: notes });
-  saveState(); renderPlayerCard(); showToast('Ficha médica guardada');
+  p.history.unshift({ date: dv, type: 'med', category: 'Datos de Emergencias', summary: `Estado: ${prev !== ns ? prev + ' → ' + ns : ns}`, note: notes });
+  activeEmergencySubTab = 'plaque';
+  saveState(); renderPlayerCard(); showToast('Datos de emergencias guardados');
 }
 
 document.getElementById('btnEditStatsModal').addEventListener('click', () => {
@@ -2486,8 +3080,17 @@ document.getElementById('btnSaveNewPlayer').addEventListener('click', () => {
   const buildZeroStats = () => { const res = { tecnico: {}, mental: {}, fisico: {} }; Object.keys(ATTR_SCHEMA).forEach(cat => ATTR_SCHEMA[cat].forEach(k => { res[cat][k] = 0; })); return res; };
   if (!npPositions[npPrincipalPos]) npPositions[npPrincipalPos] = 'Natural';
   const nextPlayerId = appState.squad.length ? Math.max(...appState.squad.map(p => Number(p.id) || 0)) + 1 : 101;
-  const np = { id: nextPlayerId, name, number: num, posCode: npPrincipalPos, positions: { ...npPositions }, roleCP: npRoleCP, roleSP: npRoleSP, age: parseInt(document.getElementById('npAge').value, 10) || 20, nat: document.getElementById('npNat').value.trim() || 'Chileno', height: parseInt(document.getElementById('npHeight').value, 10) || 180, weight: parseFloat(document.getElementById('npWeight').value) || 75, foot: document.getElementById('npFoot').value, phone: document.getElementById('npPhone').value.trim(), personality: document.getElementById('npPersonality').value.trim() || 'Equilibrado', photo, availability: { status: 'Disponible', reason: '', until: '', note: '' }, trainingProfile: { workload: 'Media', objective: 'Mantenimiento físico y táctico', notes: '' }, individualTrainings: [], emergency: { name: document.getElementById('npEmName').value.trim() || 'Por registrar', relation: document.getElementById('npEmRel').value.trim() || '-', phone: document.getElementById('npEmPhone').value.trim() || '-', notes: '' }, medical: { status: document.getElementById('npMedStatus').value, blood: document.getElementById('npBlood').value.trim() || 'O+', allergies: document.getElementById('npAllergies').value.trim() || 'Ninguna', lastCheck: TODAY, notes: 'Ingreso al plantel.' }, stats: buildZeroStats(), matchLogs: [], physicalTests: [], history: [{ date: TODAY, type: 'med', category: 'Alta en Plantilla', summary: `Incorporado en ${getPosObj(npPrincipalPos).label} (Stats en 0)`, note: `CP: ${npRoleCP} • SP: ${npRoleSP}` }] };
-  ensurePlayerMedicalData(np); appState.squad.push(np); saveState(); initComposeModal(); closeModal('addPlayerModal'); renderSquadTable(); showToast(`${name} agregado`);
+  const activeWs = typeof getActiveWorkspace === 'function' ? getActiveWorkspace() : null;
+  const npMode = isSoloWorkspace() ? 'solo' : 'team';
+  const np = { id: nextPlayerId, clubId: activeWs?.id || DEFAULT_CLUB_ID, playerMode: npMode, accessCode: '1902', name, number: num, posCode: npPrincipalPos, positions: { ...npPositions }, roleCP: npRoleCP, roleSP: npRoleSP, age: parseInt(document.getElementById('npAge').value, 10) || 20, nat: document.getElementById('npNat').value.trim() || 'Chileno', height: parseInt(document.getElementById('npHeight').value, 10) || 180, weight: parseFloat(document.getElementById('npWeight').value) || 75, foot: document.getElementById('npFoot').value, phone: document.getElementById('npPhone').value.trim(), personality: document.getElementById('npPersonality').value.trim() || 'Equilibrado', photo, availability: { status: 'Disponible', reason: '', until: '', note: '' }, trainingProfile: { workload: 'Media', objective: 'Mantenimiento físico y táctico', notes: '' }, individualTrainings: [], emergency: { name: document.getElementById('npEmName').value.trim() || 'Por registrar', relation: document.getElementById('npEmRel').value.trim() || '-', phone: document.getElementById('npEmPhone').value.trim() || '-', notes: '' }, medical: { status: document.getElementById('npMedStatus').value, blood: document.getElementById('npBlood').value.trim() || 'O+', allergies: document.getElementById('npAllergies').value.trim() || 'Ninguna', lastCheck: TODAY, notes: npMode === 'solo' ? 'Alta en Seguimiento Individual.' : 'Ingreso al plantel.' }, stats: buildZeroStats(), matchLogs: [], physicalTests: [], history: [{ date: TODAY, type: 'med', category: npMode === 'solo' ? 'Alta Individual' : 'Alta en Plantilla', summary: `Incorporado en ${getPosObj(npPrincipalPos).label} (Stats en 0)`, note: `CP: ${npRoleCP} • SP: ${npRoleSP}` }] };
+  ensurePlayerMedicalData(np); appState.squad.push(np);
+  if (!Array.isArray(appState.accounts)) appState.accounts = [];
+  if (!appState.accounts.some(a => a.role === 'Jugador' && Number(a.playerId) === nextPlayerId)) {
+    appState.accounts.push({ id: 'acc_p' + nextPlayerId, fullName: name, role: 'Jugador', playerId: nextPlayerId, password: '1902', active: true });
+  }
+  saveState(); initComposeModal(); closeModal('addPlayerModal'); renderSquadTable();
+  if (document.getElementById('viewAdminHub')?.classList.contains('active-flex')) renderAdminHubView();
+  showToast(`${name} agregado (clave jugador: 1902)`);
 });
 
 // ===== EDITAR TODOS LOS DATOS DE UN JUGADOR EXISTENTE =====
@@ -3176,6 +3779,190 @@ function switchPartidoTab(tab) { activePartidoTab = tab; document.querySelectorA
 document.querySelectorAll('[data-partidotab]').forEach(b => b.addEventListener('click', () => switchPartidoTab(b.dataset.partidotab)));
 function deletePlayedMatch(matchId) { if (!requireEditPermission()) return; appState.playedMatches = (appState.playedMatches || []).filter(m => m.id !== matchId); appState.squad.forEach(p => { if (p.matchLogs) p.matchLogs = p.matchLogs.filter(l => l.matchId !== matchId); }); selectedPlayedMatchId = appState.playedMatches[0]?.id || null; saveState(); renderPartidoView(); showToast('Partido eliminado'); }
 
+let editingPlayedMatchId = null, editingRivalPlayersDraft = [], editingMatchEventsDraft = [];
+
+function formatRivalTagDt(rp) {
+  if (!rp) return '';
+  const num = rp.number !== undefined && rp.number !== null && Number(rp.number) > 0 ? `#${Number(rp.number)}` : '';
+  const nm = String(rp.name || '').trim();
+  return num && nm ? `${num} ${nm}` : (num || nm || '');
+}
+
+function renderEditPlayedMatchRivals() {
+  const box = document.getElementById('epmRivalsContainer');
+  if (!box) return;
+  if (!editingRivalPlayersDraft.length) {
+    box.innerHTML = `<div class="hint-text">Sin jugadores rivales cargados todavía. Pulsa "+ Agregar Jugador Rival" para registrar dorsales y/o nombres post-partido.</div>`;
+    return;
+  }
+  box.innerHTML = editingRivalPlayersDraft.map((rp, idx) => `
+    <div style="display:grid; grid-template-columns:84px 1fr 34px; gap:8px; align-items:center;">
+      <input type="number" min="1" max="99" class="input-control tabular" placeholder="Nº" value="${rp.number ? Number(rp.number) : ''}" oninput="editingRivalPlayersDraft[${idx}].number=this.value?Number(this.value):null;" />
+      <input type="text" class="input-control" placeholder="Nombre del jugador rival (opcional)" value="${escapeHtml(rp.name || '')}" oninput="editingRivalPlayersDraft[${idx}].name=this.value;" />
+      <button type="button" class="btn btn-icon-del" onclick="removeEditRivalRow(${idx})">&times;</button>
+    </div>
+  `).join('');
+}
+
+function addEditRivalRow() {
+  editingRivalPlayersDraft.push({ id: `rp_${Date.now()}_${Math.floor(Math.random() * 1000)}`, number: null, name: '' });
+  renderEditPlayedMatchRivals();
+}
+
+function removeEditRivalRow(idx) {
+  editingRivalPlayersDraft.splice(idx, 1);
+  renderEditPlayedMatchRivals();
+}
+
+function renderEditPlayedMatchEvents() {
+  const sec = document.getElementById('epmEventsSection');
+  const box = document.getElementById('epmEventsContainer');
+  const lbl = document.getElementById('epmEventsCountLbl');
+  if (!sec || !box) return;
+  const editable = editingMatchEventsDraft.filter(e => e.category !== 'Período');
+  if (!editable.length) {
+    sec.style.display = 'none';
+    return;
+  }
+  sec.style.display = '';
+  if (lbl) lbl.textContent = `${editable.length} eventos`;
+  const squadSorted = [...(appState.squad || [])].sort((a, b) => a.number - b.number);
+  box.innerHTML = editingMatchEventsDraft.map((ev, idx) => {
+    if (ev.category === 'Período') return '';
+    const isRivalSide = (ev.side === 'En Contra' && (ev.category === 'Gol' || ev.category === 'Disparo al Arco' || ev.category === 'Disparo Desviado')) || (ev.side === 'A Favor' && (ev.category === 'Tarjeta Amarilla' || ev.category === 'Tarjeta Roja'));
+    if (isRivalSide) {
+      return `<div style="display:grid; grid-template-columns:64px 1.2fr 74px 1fr; gap:8px; align-items:center; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:#fff;">
+        <span class="mono text-danger" style="font-size:11.5px;">${ev.minuteNum || 0}' ${escapeHtml(ev.period || '')}</span>
+        <span class="text-xs text-strong">${escapeHtml(ev.category)} (${escapeHtml(ev.side)})</span>
+        <input type="number" min="1" max="99" class="input-control tabular" style="padding:4px 6px; font-size:12px;" placeholder="Nº Riv" value="${ev.rivalPlayerNumber ? Number(ev.rivalPlayerNumber) : ''}" oninput="editingMatchEventsDraft[${idx}].rivalPlayerNumber=this.value?Number(this.value):null;" />
+        <input type="text" class="input-control" style="padding:4px 8px; font-size:12px;" placeholder="Nombre rival (opcional)" value="${escapeHtml(ev.rivalPlayerName || '')}" oninput="editingMatchEventsDraft[${idx}].rivalPlayerName=this.value;" />
+      </div>`;
+    }
+    const opts = `<option value="">-- Sin asignar (${ev.playerNumber ? '#' + ev.playerNumber : 'opcional'}) --</option>` + squadSorted.map(p => `<option value="${p.id}" ${Number(ev.playerId) === p.id ? 'selected' : ''}>#${p.number} ${escapeHtml(p.name)}</option>`).join('');
+    return `<div style="display:grid; grid-template-columns:64px 1.2fr 1.4fr; gap:8px; align-items:center; padding:6px 8px; border:1px solid var(--border); border-radius:8px; background:#fff;">
+      <span class="mono text-royal" style="font-size:11.5px;">${ev.minuteNum || 0}' ${escapeHtml(ev.period || '')}</span>
+      <span class="text-xs text-strong">${escapeHtml(ev.category)} • ${escapeHtml(ev.zoneLabel || ev.side || '')}</span>
+      <select class="input-control" style="padding:4px 8px; font-size:12px;" onchange="editingMatchEventsDraft[${idx}].playerId=this.value?Number(this.value):null;">${opts}</select>
+    </div>`;
+  }).join('');
+}
+
+function openEditPlayedMatchModal(matchId) {
+  if (!requireEditPermission()) return;
+  const m = (appState.playedMatches || []).find(x => x.id === matchId);
+  if (!m) return;
+  editingPlayedMatchId = m.id;
+  editingRivalPlayersDraft = JSON.parse(JSON.stringify(m.rivalPlayers || []));
+  editingMatchEventsDraft = JSON.parse(JSON.stringify(m.videoAnalysis?.events || []));
+  document.getElementById('epmDate').value = m.date || TODAY;
+  document.getElementById('epmComp').value = m.competition || 'Liga Nacional';
+  document.getElementById('epmRival').value = m.rival || '';
+  document.getElementById('epmVenue').value = m.venue === 'Visita' ? 'Visita' : 'Local';
+  document.getElementById('epmGoalsFor').value = Number(m.goalsFor) || 0;
+  document.getElementById('epmGoalsAgainst').value = Number(m.goalsAgainst) || 0;
+  document.getElementById('epmNotes').value = m.notes || '';
+  renderEditPlayedMatchRivals();
+  renderEditPlayedMatchEvents();
+  openModal('editPlayedMatchModal');
+}
+
+function saveEditPlayedMatchModal() {
+  if (!requireEditPermission()) return;
+  const m = (appState.playedMatches || []).find(x => x.id === editingPlayedMatchId);
+  if (!m) return;
+  m.date = document.getElementById('epmDate').value || m.date || TODAY;
+  m.competition = document.getElementById('epmComp').value.trim() || 'Liga Nacional';
+  m.rival = document.getElementById('epmRival').value.trim() || 'Rival';
+  m.venue = document.getElementById('epmVenue').value === 'Visita' ? 'Visita' : 'Local';
+  m.goalsFor = Math.max(0, Number(document.getElementById('epmGoalsFor').value) || 0);
+  m.goalsAgainst = Math.max(0, Number(document.getElementById('epmGoalsAgainst').value) || 0);
+  m.notes = document.getElementById('epmNotes').value.trim();
+
+  const cleanedRivals = (editingRivalPlayersDraft || [])
+    .map(rp => ({
+      id: rp.id || `rp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+      number: rp.number && Number(rp.number) > 0 ? Math.trunc(Number(rp.number)) : null,
+      name: String(rp.name || '').trim()
+    }))
+    .filter(rp => rp.number || rp.name);
+  m.rivalPlayers = cleanedRivals;
+
+  const rivalNameByNum = new Map();
+  cleanedRivals.forEach(rp => {
+    if (rp.number && rp.name) rivalNameByNum.set(Number(rp.number), rp.name);
+  });
+
+  if (m.videoAnalysis && Array.isArray(editingMatchEventsDraft) && editingMatchEventsDraft.length) {
+    const updatedEvents = editingMatchEventsDraft.map(ev => {
+      const next = { ...ev };
+      const isRivalSide = (next.side === 'En Contra' && (next.category === 'Gol' || next.category === 'Disparo al Arco' || next.category === 'Disparo Desviado')) || (next.side === 'A Favor' && (next.category === 'Tarjeta Amarilla' || next.category === 'Tarjeta Roja'));
+      if (isRivalSide) {
+        const rNum = next.rivalPlayerNumber && Number(next.rivalPlayerNumber) > 0 ? Math.trunc(Number(next.rivalPlayerNumber)) : null;
+        let rName = String(next.rivalPlayerName || '').trim();
+        if (rNum && !rName && rivalNameByNum.has(rNum)) rName = rivalNameByNum.get(rNum);
+        next.rivalPlayerNumber = rNum;
+        next.rivalPlayerName = rName;
+        const tag = formatRivalTagDt({ number: rNum, name: rName });
+        const base = next.baseDetail || (next.category === 'Gol' ? `Gol En Contra (${m.rival})` : `${next.category} (${next.side})`);
+        next.detail = tag ? `${base} • Rival ${tag}` : base;
+      } else if (next.category !== 'Período' && next.playerId) {
+        const sq = (appState.squad || []).find(p => p.id === Number(next.playerId));
+        if (sq) {
+          next.playerId = sq.id;
+          next.playerNumber = sq.number;
+          next.playerName = sq.name;
+          if (next.category === 'Gol' && next.side === 'A Favor') {
+            next.scorerId = sq.id;
+            const surname = sq.name.trim().split(' ').slice(-1)[0];
+            next.detail = next.assistName ? `Gol • #${sq.number} ${surname} (Asis: ${next.assistName})` : `Gol • #${sq.number} ${surname}`;
+          } else {
+            const surname = sq.name.trim().split(' ').slice(-1)[0];
+            const base = next.baseDetail || `${next.category} — ${next.zoneLabel || next.side || ''}`;
+            next.detail = `${base} • #${sq.number} ${surname}`;
+          }
+        }
+      }
+      return next;
+    });
+    m.videoAnalysis.events = updatedEvents;
+    m.videoAnalysis.stats = computeLiveStats(updatedEvents, 'ALL');
+
+    const chrono = [...updatedEvents].reverse();
+    m.events = m.events || { goals: [], cards: [], subs: [] };
+    m.events.goals = chrono.filter(e => e.category === 'Gol' && e.side === 'A Favor').map(e => ({ min: e.minuteNum || 1, scorerId: e.scorerId || e.playerId || '', assistId: e.assistId || '' }));
+    m.events.cards = chrono.filter(e => (e.category === 'Tarjeta Amarilla' || e.category === 'Tarjeta Roja') && e.side === 'En Contra' && e.playerId).map(e => ({ min: e.minuteNum || 1, type: e.cardType || (e.category === 'Tarjeta Roja' ? 'Roja' : 'Amarilla'), playerId: Number(e.playerId) }));
+
+    (m.playerStats || []).forEach(ps => {
+      ps.videoStats = computePlayerVideoStatsFromEvents(updatedEvents, ps.playerId);
+      ps.goals = m.events.goals.filter(g => Number(g.scorerId) === ps.playerId).length;
+      ps.assists = m.events.goals.filter(g => Number(g.assistId) === ps.playerId).length;
+      ps.yellow = m.events.cards.filter(c => Number(c.playerId) === ps.playerId && c.type === 'Amarilla').length;
+      ps.red = m.events.cards.filter(c => Number(c.playerId) === ps.playerId && c.type === 'Roja').length;
+    });
+  }
+
+  (appState.squad || []).forEach(p => {
+    if (!p.matchLogs) return;
+    const log = p.matchLogs.find(l => l.matchId === m.id);
+    if (!log) return;
+    log.date = m.date;
+    log.competition = m.competition;
+    log.opponent = m.rival;
+    const ps = (m.playerStats || []).find(x => x.playerId === p.id);
+    if (ps) {
+      log.goals = ps.goals;
+      log.assists = ps.assists;
+      log.yellow = ps.yellow;
+      log.red = ps.red;
+    }
+  });
+
+  saveState();
+  closeModal('editPlayedMatchModal');
+  renderPartidoView();
+  showToast('Datos post-partido actualizados');
+}
+
 function renderPartidoView() {
   const body = document.getElementById('partidoBody');
   if (activePartidoTab === 'next') { body.innerHTML = buildNextMatchSharedHtml(false); }
@@ -3216,9 +4003,10 @@ function renderPartidoView() {
     const pName = id => { const p = appState.squad.find(x => x.id === id); return p ? `#${p.number} ${p.name}` : 'Jugador'; }, ev = selMatch.events || { goals: [], cards: [], subs: [] }, pitchHtml = selMatch.cpSlots ? buildMiniCombinedPitchHtml(selMatch.cpSlots, selMatch.spSlots, true, false) : buildMiniCombinedPitchHtml(selMatch.slots, null, true, false), mCpShape = selMatch.cpSlots ? detectTacticalSystem(selMatch.cpSlots).shape : (selMatch.formationCP || '-'), mSpShape = selMatch.spSlots ? detectTacticalSystem(selMatch.spSlots).shape : (selMatch.formationSP || '-'), isAnalyzedMatch = selMatch.analysisType === 'analyzed' || Boolean(selMatch.videoAnalysis);
     const heatmapHtml = (selMatch.videoAnalysis && selMatch.videoAnalysis.events && selMatch.videoAnalysis.events.length) ? buildTacticalHeatmapHtml(selMatch.videoAnalysis.events, 'history') : '';
     const videoBoxHtml = selMatch.videoAnalysis ? (() => { const vs = selMatch.videoAnalysis.stats; return `<div class="panel-box" style="padding:12px 14px;"><div class="fm-section-title mb-xs">Resumen Total de Videoanálisis</div><div class="live-stats-grid" style="grid-template-columns:repeat(4,1fr);"><div class="live-stat-tile"><span class="text-success">Recup.</span><strong>${vs.recTotal}</strong></div><div class="live-stat-tile"><span class="text-danger">Pérdidas</span><strong>${vs.perTotal}</strong></div><div class="live-stat-tile"><span>Tiros Arco</span><strong>${vs.shotOnFavor} - ${vs.shotOnContra}</strong></div><div class="live-stat-tile"><span>Desviados</span><strong>${vs.shotOffFavor} - ${vs.shotOffContra}</strong></div><div class="live-stat-tile"><span>Córners</span><strong>${vs.cornerFavor} - ${vs.cornerContra}</strong></div><div class="live-stat-tile"><span>Laterales</span><strong>${vs.latFavor} - ${vs.latContra}</strong></div><div class="live-stat-tile"><span>Saque Puerta</span><strong>${vs.gkFavor} - ${vs.gkContra}</strong></div><div class="live-stat-tile"><span>Faltas</span><strong>${vs.foulFavor} - ${vs.foulContra}</strong></div></div></div>`; })() : '';
+    const rivalBoxHtml = (selMatch.rivalPlayers && selMatch.rivalPlayers.length) ? `<div class="panel-box" style="padding:12px 14px;"><div class="fm-section-title mb-xs"><span>Jugadores Rivales Registrados (${selMatch.rivalPlayers.length})</span><button class="btn btn-gold btn-xs edit-only" onclick="openEditPlayedMatchModal('${selMatch.id}')">Completar Nombres</button></div><div style="display:flex; flex-wrap:wrap; gap:6px;">${selMatch.rivalPlayers.map(rp => `<span class="sit-badge" style="background:#fef2f2; color:#991b1b; border:1px solid #fecaca;">${escapeHtml(formatRivalTagDt(rp) || 'Jugador')}</span>`).join('')}</div></div>` : '';
 
     body.innerHTML = `<div class="match-history-layout"><div class="match-list-card"><div class="match-list-head">Partidos Jugados (${matches.length})</div>${matches.map(m => `<div class="match-hist-item ${m.id === selMatch.id ? 'selected' : ''}" onclick="selectedPlayedMatchId='${m.id}'; renderPartidoView();"><div class="flex-between"><span class="hint-text tabular">${escapeHtml(m.date)} • ${escapeHtml(m.competition)}</span><span class="score-badge ${resClass(m)}">${resLetter(m)} ${m.goalsFor}-${m.goalsAgainst}</span></div><div class="flex-between"><span class="text-strong">vs ${escapeHtml(m.rival)} <span class="hint-text">(${escapeHtml(m.venue)})</span></span>${typeBadgeHtml(m)}</div></div>`).join('')}</div>
-      <div class="stack-md"><div class="scoreboard-hero"><div><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span style="font-size:12px; color:#cbd5e1;">${escapeHtml(selMatch.competition)} • ${escapeHtml(selMatch.date)} (${escapeHtml(selMatch.venue)})</span>${typeBadgeHtml(selMatch)}</div><div style="font-size:18px; margin-top:4px; font-weight:700;">Mi Club FC <span style="color:#cbd5e1; font-weight:400;">vs</span> ${escapeHtml(selMatch.rival)}</div><div style="font-size:12px; color:#cbd5e1; margin-top:3px;">Sistema: <span class="tabular" style="color:#f3d27a; font-weight:700;">CP ${escapeHtml(mCpShape)} / SP ${escapeHtml(mSpShape)}</span> • ${escapeHtml(selMatch.style)}</div></div><div style="text-align:right;"><div class="scoreboard-score tabular">${selMatch.goalsFor} - ${selMatch.goalsAgainst}</div><button class="btn btn-icon-del edit-only" style="margin-top:4px;" onclick="deletePlayedMatch('${selMatch.id}')">Eliminar</button></div></div>${heatmapHtml}${videoBoxHtml}
+      <div class="stack-md"><div class="scoreboard-hero"><div><div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;"><span style="font-size:12px; color:#cbd5e1;">${escapeHtml(selMatch.competition)} • ${escapeHtml(selMatch.date)} (${escapeHtml(selMatch.venue)})</span>${typeBadgeHtml(selMatch)}</div><div style="font-size:18px; margin-top:4px; font-weight:700;">Mi Club FC <span style="color:#cbd5e1; font-weight:400;">vs</span> ${escapeHtml(selMatch.rival)}</div><div style="font-size:12px; color:#cbd5e1; margin-top:3px;">Sistema: <span class="tabular" style="color:#f3d27a; font-weight:700;">CP ${escapeHtml(mCpShape)} / SP ${escapeHtml(mSpShape)}</span> • ${escapeHtml(selMatch.style)}</div></div><div style="text-align:right;"><div class="scoreboard-score tabular">${selMatch.goalsFor} - ${selMatch.goalsAgainst}</div><div style="display:flex; gap:6px; justify-content:flex-end; margin-top:6px;"><button class="btn btn-gold btn-xs edit-only" onclick="openEditPlayedMatchModal('${selMatch.id}')">Editar Datos Post-Partido</button><button class="btn btn-icon-del edit-only" onclick="deletePlayedMatch('${selMatch.id}')">Eliminar</button></div></div></div>${heatmapHtml}${videoBoxHtml}${rivalBoxHtml}
         <div class="partido-live-layout"><div class="pitch-panel partido-mini-pitch"><div class="pitch-panel-top"><span class="phase-tag">Alineación Combinada</span></div>${pitchHtml}</div><div class="stack-sm"><div class="form-grid-3"><div class="panel-box" style="padding:11px 12px;"><div class="fm-section-title mb-xs">Goles (${ev.goals.length})</div>${ev.goals.map(g => `<div class="text-xs" style="margin-bottom:4px;"><strong class="tabular text-success">${g.min}'</strong> ${g.scorerId ? escapeHtml(pName(g.scorerId)) : 'Mi Club FC'}${g.assistId ? ` <span class="text-muted">(Asis: ${escapeHtml(pName(g.assistId))})</span>` : ''}</div>`).join('') || `<div class="hint-text">Sin goles</div>`}</div><div class="panel-box" style="padding:11px 12px;"><div class="fm-section-title mb-xs">Tarjetas (${ev.cards.length})</div>${ev.cards.map(c => `<div class="text-xs" style="margin-bottom:4px;"><strong class="tabular">${c.min}'</strong> <span class="${c.type === 'Amarilla' ? 'text-gold' : 'text-danger'}">${escapeHtml(c.type)}</span> • ${escapeHtml(pName(c.playerId))}</div>`).join('') || `<div class="hint-text">Sin tarjetas</div>`}</div><div class="panel-box" style="padding:11px 12px;"><div class="fm-section-title mb-xs">Cambios (${ev.subs.length})</div>${ev.subs.map(sb => `<div class="text-xs" style="margin-bottom:4px;"><strong class="tabular text-royal">${sb.min}'</strong> <span class="text-danger">Sale:</span> ${escapeHtml(pName(sb.outId))} -> <span class="text-success">Entra:</span> ${escapeHtml(pName(sb.inId))}</div>`).join('') || `<div class="hint-text">Sin cambios</div>`}</div></div>
         <div class="panel-box" style="padding:12px 14px;"><div class="fm-section-title mb-xs"><span>Rendimiento Individual y Nota DT</span><span class="hint-text">Nota editable</span></div><table class="squad-table table-compact"><thead><tr><th>Pos</th><th>Rol</th><th>Jugador</th><th>Min</th><th>G/A</th><th>Tarj.</th>${isAnalyzedMatch ? '<th>Rec</th><th>Tir</th><th>Fal</th>' : ''}<th>Nota DT</th></tr></thead><tbody>${selMatch.playerStats.map(ps => { const vs = ps.videoStats; return `<tr><td><span class="sit-badge ${ps.isStarter ? 'sit-cp' : 'sit-sub'}">${escapeHtml(getPosObj(ps.posCode).short)}</span></td><td>${ps.isStarter ? 'Tit.' : 'Sup.'}</td><td class="text-strong">${escapeHtml(pName(ps.playerId))}</td><td class="tabular">${ps.minutes}'</td><td class="tabular">${ps.goals}/${ps.assists}</td><td class="tabular"><span class="text-gold">${ps.yellow}</span>/<span class="text-danger">${ps.red}</span></td>${isAnalyzedMatch ? `<td class="tabular text-success">${vs ? vs.rec : 0}</td><td class="tabular">${vs ? `${vs.shotsOn}/${vs.shotsOff}` : '0/0'}</td><td class="tabular">${vs ? `${vs.foulFavor}/${vs.foulContra}` : '0/0'}</td>` : ''}<td><input type="number" step="0.1" min="1" max="10" class="input-control tabular" style="width:60px; padding:2px 5px; font-size:12px;" value="${Number(ps.coachRating).toFixed(1)}" onchange="updateMatchPlayerRating('${selMatch.id}', ${ps.playerId}, this.value)" /></td></tr>`; }).join('')}</tbody></table>${selMatch.notes ? `<div class="hint-text" style="margin-top:8px;">Resumen: <span class="text-navy">${escapeHtml(selMatch.notes)}</span></div>` : ''}</div></div></div></div></div>`;
   }
@@ -3365,11 +4153,29 @@ function sanitizeActivityVideoUrl(raw) {
     return '';
   }
 }
+function extractYouTubeId(urlStr) {
+  try {
+    const u = new URL(urlStr);
+    const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.split('/').filter(Boolean)[0] || '';
+      return /^[A-Za-z0-9_-]{6,15}$/.test(id) ? id : null;
+    }
+    if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
+      const v = u.searchParams.get('v');
+      if (v && /^[A-Za-z0-9_-]{6,15}$/.test(v)) return v;
+      const m = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{6,15})/i);
+      if (m) return m[1];
+    }
+  } catch { /* fallback below */ }
+  const fb = urlStr.match(/(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,15})/i);
+  return fb ? fb[1] : null;
+}
 function getActivityVideoEmbedInfo(url) {
   const clean = sanitizeActivityVideoUrl(url);
   if (!clean) return null;
-  const ytMatch = clean.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,15})/i);
-  if (ytMatch) return { kind: 'iframe', src: `https://www.youtube.com/embed/${ytMatch[1]}`, original: clean };
+  const ytId = extractYouTubeId(clean);
+  if (ytId) return { kind: 'iframe', src: `https://www.youtube.com/embed/${ytId}?rel=0&playsinline=1`, original: clean };
   const vmMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d{5,12})/i);
   if (vmMatch) return { kind: 'iframe', src: `https://player.vimeo.com/video/${vmMatch[1]}`, original: clean };
   const gdMatch = clean.match(/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)/i);
@@ -3389,7 +4195,7 @@ function openDirectVideoUrlPreview(rawUrl, label = 'Video de Actividad') {
   const body = document.getElementById('mpModalBody');
   const safeHref = escapeHtml(info.original);
   if (info.kind === 'iframe') {
-    body.innerHTML = `<div class="stack-sm"><iframe class="act-video-embed" src="${escapeHtml(info.src)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe><div class="flex-between" style="flex-wrap:wrap; gap:8px;"><span class="hint-text" style="word-break:break-all;">${safeHref}</span><a class="btn btn-sm btn-primary" href="${safeHref}" target="_blank" rel="noopener noreferrer">Abrir en nueva pestaña</a></div></div>`;
+    body.innerHTML = `<div class="stack-sm"><iframe class="act-video-embed" src="${escapeHtml(info.src)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe><div class="flex-between" style="flex-wrap:wrap; gap:8px;"><span class="hint-text" style="word-break:break-all;">${safeHref}</span><a class="btn btn-sm btn-primary" href="${safeHref}" target="_blank" rel="noopener noreferrer">Abrir en nueva pestaña</a></div></div>`;
   } else if (info.kind === 'video') {
     body.innerHTML = `<div class="stack-sm"><video class="video-player-box" controls autoplay src="${safeHref}"></video><div style="display:flex; justify-content:flex-end;"><a class="btn btn-sm btn-primary" href="${safeHref}" target="_blank" rel="noopener noreferrer">Abrir en nueva pestaña</a></div></div>`;
   } else {
@@ -3423,6 +4229,283 @@ function openSessionMediaPreview(sessionId) {
 }
 function closeMediaPreview() { document.getElementById('mpModalBody').innerHTML = ''; closeModal('mediaPreviewModal'); }
 
+function getPlayerGroupGradeInSession(session, playerId) {
+  if (!session || !session.playerGrades || typeof session.playerGrades !== 'object') return null;
+  const raw = session.playerGrades[String(playerId)];
+  if (raw === undefined || raw === null || raw === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 7) return null;
+  return Math.round(n * 10) / 10;
+}
+
+function getGroupGradeToneAndLabel(val) {
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) {
+    return { tone: 'empty', label: 'Sin notas' };
+  }
+  const n = Number(val);
+  if (n >= 6.0) return { tone: 'great', label: 'Sobresaliente' };
+  if (n >= 5.0) return { tone: 'good', label: 'Bueno' };
+  if (n >= 4.0) return { tone: 'warn', label: 'Regular' };
+  return { tone: 'alert', label: 'A mejorar' };
+}
+
+function computePlayerGroupTrainingGrade(playerId) {
+  const entries = [];
+  (appState.groupTrainings || []).forEach(s => {
+    const g = getPlayerGroupGradeInSession(s, playerId);
+    if (g !== null) {
+      entries.push({ sessionId: s.id, date: s.date, title: s.title, turn: s.turn || 'Mañana', grade: g });
+    }
+  });
+  entries.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  if (!entries.length) {
+    return { avg: null, avgText: '—', count: 0, tone: 'empty', label: 'Sin notas', entries: [] };
+  }
+  const avg = Math.round((entries.reduce((acc, e) => acc + e.grade, 0) / entries.length) * 10) / 10;
+  const { tone, label } = getGroupGradeToneAndLabel(avg);
+  return { avg, avgText: avg.toFixed(1), count: entries.length, tone, label, entries };
+}
+
+function renderGroupGradePillHtml(gradeOrSummary, compact = false) {
+  if (gradeOrSummary && typeof gradeOrSummary === 'object') {
+    if (!gradeOrSummary.count) return `<span class="train-grade-pill tone-empty">Sin nota</span>`;
+    return `<span class="train-grade-pill tone-${gradeOrSummary.tone}">${compact ? `${gradeOrSummary.avgText} / 7` : `Prom. ${gradeOrSummary.avgText} / 7.0 (${gradeOrSummary.label})`}</span>`;
+  }
+  const n = Number(gradeOrSummary);
+  if (!Number.isFinite(n)) return `<span class="train-grade-pill tone-empty">Sin nota</span>`;
+  const { tone, label } = getGroupGradeToneAndLabel(n);
+  return `<span class="train-grade-pill tone-${tone}">${compact ? `${n.toFixed(1)} / 7` : `Nota ${n.toFixed(1)} / 7.0 · ${label}`}</span>`;
+}
+
+function isGroupSessionCompletedByPlayer(s, playerId) {
+  if (!s || !s.completedBy || typeof s.completedBy !== 'object') return false;
+  return Boolean(s.completedBy[String(playerId)]);
+}
+
+function isKinesioSessionCompletedByPlayer(s, scope, playerId) {
+  if (!s) return false;
+  if (scope === 'individual') return Boolean(s.completed);
+  if (s.completedBy && s.completedBy[String(playerId)]) return true;
+  const mirrored = (appState.groupTrainings || []).find(g => g.id === 'gt_' + s.id);
+  return Boolean(mirrored && mirrored.completedBy && mirrored.completedBy[String(playerId)]);
+}
+
+function getPlayerTrainingStatusForDate(p, isoDate = TODAY) {
+  if (!p) {
+    return {
+      total: 0, completed: 0, pending: 0,
+      indTotal: 0, indCompleted: 0, indPending: 0,
+      grpTotal: 0, grpCompleted: 0, grpPending: 0,
+      kinTotal: 0, kinCompleted: 0, kinPending: 0,
+      missingReasons: [], primaryUnlockAction: 'training',
+      hasSessions: false, allCompleted: false, canAnswerPostTraining: false
+    };
+  }
+  const indDay = (p.individualTrainings || []).filter(s => s.date === isoDate);
+  const allGrpDay = (appState.groupTrainings || []).filter(g => g.date === isoDate);
+  const kinIndDay = (p.kinesioSessions || []).filter(k => k.date === isoDate);
+  const kinGrpDay = (appState.groupRecoverySessions || []).filter(k => k.date === isoDate);
+  const mirroredKineIds = new Set(kinGrpDay.map(k => 'gt_' + k.id));
+  const grpDay = allGrpDay.filter(g => !mirroredKineIds.has(g.id));
+
+  const indTotal = indDay.length, indCompleted = indDay.filter(s => Boolean(s.completed)).length, indPending = Math.max(0, indTotal - indCompleted);
+  const grpTotal = grpDay.length, grpCompleted = grpDay.filter(g => isGroupSessionCompletedByPlayer(g, p.id)).length, grpPending = Math.max(0, grpTotal - grpCompleted);
+  const kinTotal = kinIndDay.length + kinGrpDay.length;
+  const kinCompleted = kinIndDay.filter(k => isKinesioSessionCompletedByPlayer(k, 'individual', p.id)).length + kinGrpDay.filter(k => isKinesioSessionCompletedByPlayer(k, 'group', p.id)).length;
+  const kinPending = Math.max(0, kinTotal - kinCompleted);
+
+  const total = indTotal + grpTotal + kinTotal;
+  const completed = indCompleted + grpCompleted + kinCompleted;
+  const pending = Math.max(0, total - completed);
+  const missingReasons = [];
+  if (indPending > 0) missingReasons.push(indTotal === 1 ? 'Entrenamiento individual' : `Entrenamiento individual (${indCompleted}/${indTotal})`);
+  if (grpPending > 0) missingReasons.push(grpTotal === 1 ? 'Entrenamiento grupal' : `Entrenamiento grupal (${grpCompleted}/${grpTotal})`);
+  if (kinPending > 0) missingReasons.push(kinTotal === 1 ? 'Sesión de kinesiología' : `Sesiones de kinesiología (${kinCompleted}/${kinTotal})`);
+  const primaryUnlockAction = (indPending === 0 && grpPending === 0 && kinPending > 0) ? 'kinesio' : 'training';
+  const hasSessions = total > 0;
+  const allCompleted = hasSessions && pending === 0;
+  return {
+    total, completed, pending,
+    indTotal, indCompleted, indPending,
+    grpTotal, grpCompleted, grpPending,
+    kinTotal, kinCompleted, kinPending,
+    missingReasons, primaryUnlockAction,
+    hasSessions, allCompleted, canAnswerPostTraining: allCompleted
+  };
+}
+
+function markKinesioSessionCompletedByPlayer(scope, playerId, sessionId) {
+  const pid = playerId || currentAccount?.playerId;
+  const p = (appState.squad || []).find(x => Number(x.id) === Number(pid));
+  if (!p) return;
+  if (isPlayerUser() && Number(currentAccount?.playerId) !== Number(p.id)) {
+    return showToast('Solo puedes marcar tus propias sesiones de kinesiología.');
+  }
+  const pidKey = String(p.id);
+  let targetDate = TODAY;
+  let title = 'Sesión de kinesiología';
+  if (scope === 'group') {
+    const target = (appState.groupRecoverySessions || []).find(k => String(k.id) === String(sessionId));
+    if (!target) return;
+    if (isKinesioSessionCompletedByPlayer(target, 'group', p.id)) {
+      return showToast('Esta sesión ya fue completada y no se puede modificar. Puedes seguir viendo los ejercicios y videos.');
+    }
+    if (!target.completedBy || typeof target.completedBy !== 'object') target.completedBy = {};
+    target.completedBy[pidKey] = TODAY;
+    const mirrored = (appState.groupTrainings || []).find(g => String(g.id) === 'gt_' + String(sessionId));
+    if (mirrored) {
+      if (!mirrored.completedBy || typeof mirrored.completedBy !== 'object') mirrored.completedBy = {};
+      mirrored.completedBy[pidKey] = TODAY;
+    }
+    targetDate = target.date || TODAY;
+    title = target.title || title;
+  } else {
+    const target = (p.kinesioSessions || []).find(k => String(k.id) === String(sessionId));
+    if (!target) return;
+    if (target.completed) {
+      return showToast('Esta sesión ya fue completada y no se puede modificar. Puedes seguir viendo los ejercicios y videos.');
+    }
+    target.completed = true;
+    target.completedAt = TODAY;
+    targetDate = target.date || TODAY;
+    title = target.title || title;
+  }
+  saveState();
+  if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard();
+  if (document.getElementById('viewAreaMedica').classList.contains('active-flex')) renderAreaMedicaView();
+  const daySt = getPlayerTrainingStatusForDate(p, targetDate);
+  showToast(daySt.allCompleted
+    ? '¡Sesiones del día listas! Ya se habilitó el Test Post-Entreno (s-RPE).'
+    : `Sesión "${title}" completada (ejercicios y videos siguen visibles).`);
+}
+
+function getPlayerTestEntryOnDate(p, instKey, isoDate = TODAY) {
+  if (!p) return null;
+  ensurePlayerMedicalData(p);
+  const list = (p.medicalAssessments && p.medicalAssessments[instKey]) || [];
+  return list.find(e => e.date === isoDate) || null;
+}
+
+function toggleIndividualSessionCompleted(playerId, sessionId) {
+  const p = (appState.squad || []).find(x => Number(x.id) === Number(playerId));
+  if (!p || !Array.isArray(p.individualTrainings)) return;
+  if (isPlayerUser() && Number(currentAccount?.playerId) !== Number(playerId)) {
+    return showToast('Solo puedes marcar tus propias sesiones individuales.');
+  }
+  const target = p.individualTrainings.find(s => String(s.id) === String(sessionId));
+  if (!target) return;
+  if (isPlayerUser() && target.completed) {
+    return showToast('Esta sesión ya fue marcada como completada y no se puede modificar. Puedes seguir viendo los ejercicios y videos.');
+  }
+  target.completed = isPlayerUser() ? true : !target.completed;
+  target.completedAt = target.completed ? TODAY : '';
+  saveState();
+  if (document.getElementById('viewEntrenamiento').classList.contains('active-flex')) renderEntrenamientoView();
+  if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard();
+  if (isPlayerUser() && target.completed) {
+    const daySt = getPlayerTrainingStatusForDate(p, target.date);
+    showToast(daySt.allCompleted
+      ? '¡Entrenamiento listo! Ya se habilitó el Test Post-Entreno (s-RPE).'
+      : `Sesión "${target.title}" marcada como completada (puedes seguir viendo ejercicios y videos).`);
+  } else {
+    showToast(target.completed ? `Sesión "${target.title}" marcada como completada` : `Sesión "${target.title}" marcada como pendiente`);
+  }
+}
+
+function markGroupSessionCompletedByPlayer(playerId, sessionId) {
+  const p = (appState.squad || []).find(x => Number(x.id) === Number(playerId));
+  if (!p) return;
+  if (isPlayerUser() && Number(currentAccount?.playerId) !== Number(playerId)) {
+    return showToast('Solo puedes marcar tus propios entrenamientos.');
+  }
+  const target = (appState.groupTrainings || []).find(g => String(g.id) === String(sessionId));
+  if (!target) return;
+  if (isGroupSessionCompletedByPlayer(target, playerId)) {
+    return showToast('Esta sesión ya fue marcada como completada y no se puede modificar. Puedes seguir viendo los ejercicios y videos.');
+  }
+  if (!target.completedBy || typeof target.completedBy !== 'object') target.completedBy = {};
+  target.completedBy[String(playerId)] = TODAY;
+  saveState();
+  if (document.getElementById('viewEntrenamiento').classList.contains('active-flex')) renderEntrenamientoView();
+  if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard();
+  const daySt = getPlayerTrainingStatusForDate(p, target.date);
+  showToast(daySt.allCompleted
+    ? '¡Entrenamiento listo! Ya se habilitó el Test Post-Entreno (s-RPE).'
+    : `Sesión "${target.title}" completada (puedes seguir viendo los ejercicios y videos).`);
+}
+
+let activeGroupGradesSessionId = null;
+function updateGroupGradesModalAvg() {
+  const inputs = Array.from(document.querySelectorAll('#ggPlayersList .gg-grade-inp'));
+  const vals = inputs.map(i => i.value.trim()).filter(v => v !== '').map(Number).filter(n => Number.isFinite(n) && n >= 0 && n <= 7);
+  const badge = document.getElementById('ggModalAvgBadge');
+  if (!badge) return;
+  if (!vals.length) { badge.textContent = 'Prom: — (0 eval.)'; return; }
+  const avg = (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1);
+  badge.textContent = `Prom: ${avg} / 7.0 (${vals.length}/${inputs.length})`;
+}
+
+function openGroupGradesModal(sessionId) {
+  if (!requireEditPermission()) return;
+  const s = (appState.groupTrainings || []).find(g => String(g.id) === String(sessionId));
+  if (!s) return showToast('No se encontró la sesión grupal.');
+  activeGroupGradesSessionId = s.id;
+  document.getElementById('ggModalTitle').textContent = 'Evaluar Entrenamiento Grupal (0 a 7)';
+  document.getElementById('ggSessionTitle').textContent = s.title || 'Sesión Grupal';
+  document.getElementById('ggSessionMeta').textContent = `${formatShortDateEs(s.date)} • ${s.turn || 'Mañana'} • Carga ${s.load || 'Media'}`;
+  const grades = s.playerGrades || {};
+  const list = document.getElementById('ggPlayersList');
+  list.innerHTML = (appState.squad || []).map(p => {
+    const cur = getPlayerGroupGradeInSession(s, p.id);
+    const valStr = cur !== null ? cur.toFixed(1) : '';
+    return `<div class="train-grade-row">
+      <div class="train-grade-player">
+        <img class="player-mini-photo" src="${p.photo}" alt="" style="width:32px; height:32px;" />
+        <div style="min-width:0;">
+          <div class="player-cell-name" style="font-size:12.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span class="player-cell-num">#${p.number}</span>${escapeHtml(p.name)}</div>
+          <div class="hint-text" style="font-size:10.5px;">${escapeHtml(getPosObj(p.posCode).short)}</div>
+        </div>
+      </div>
+      <input type="number" class="input-control train-grade-input gg-grade-inp" data-pid="${p.id}" min="0" max="7" step="0.1" placeholder="0–7" value="${valStr}" oninput="updateGroupGradesModalAvg()" />
+    </div>`;
+  }).join('') || `<div class="empty-state">No hay jugadores en la plantilla.</div>`;
+  updateGroupGradesModalAvg();
+  openModal('groupGradesModal');
+}
+
+function applyBulkGroupGrade() {
+  const raw = parseFloat(document.getElementById('ggBulkVal').value);
+  if (!Number.isFinite(raw) || raw < 0 || raw > 7) return showToast('Ingresa una nota entre 0.0 y 7.0');
+  const clamped = Math.round(Math.max(0, Math.min(7, raw)) * 10) / 10;
+  document.querySelectorAll('#ggPlayersList .gg-grade-inp').forEach(inp => {
+    if (inp.value.trim() === '') inp.value = clamped.toFixed(1);
+  });
+  updateGroupGradesModalAvg();
+}
+
+function saveGroupGradesModal() {
+  if (!requireEditPermission()) return;
+  const s = (appState.groupTrainings || []).find(g => String(g.id) === String(activeGroupGradesSessionId));
+  if (!s) return;
+  const nextGrades = {};
+  let count = 0;
+  document.querySelectorAll('#ggPlayersList .gg-grade-inp').forEach(inp => {
+    const raw = inp.value.trim();
+    if (raw === '') return;
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return;
+    const clamped = Math.round(Math.max(0, Math.min(7, n)) * 10) / 10;
+    nextGrades[String(inp.dataset.pid)] = clamped;
+    count++;
+  });
+  s.playerGrades = nextGrades;
+  saveState();
+  closeModal('groupGradesModal');
+  if (document.getElementById('viewEntrenamiento').classList.contains('active-flex')) renderEntrenamientoView();
+  if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard();
+  showToast(`Notas de entrenamiento grupal guardadas (${count} jugadores evaluados)`);
+}
+
 function renderTrainingSessionCardHtml(s, scope, playerId, compact = false) {
   const acts = s.activities || [], pidArg = playerId ? playerId : 'null';
   const hasAnyVideo = acts.some(a => sanitizeActivityVideoUrl(a.videoUrl));
@@ -3430,7 +4513,37 @@ function renderTrainingSessionCardHtml(s, scope, playerId, compact = false) {
     ? `<div class="compact-act-list">${acts.map((a, idx) => { const vBtn = renderActivityVideoBtnHtml(s.id, idx, a); return `<div class="compact-act-card"><div class="compact-act-top"><div style="display:flex; gap:5px; align-items:center;"><span class="comp-pill">${escapeHtml(a.type)}</span><span class="load-pill load-${normCssToken(a.load)}">${escapeHtml(a.load)}</span></div><span class="tabular text-royal text-xs"><strong>${escapeHtml(a.measureValue)}</strong></span></div><div class="compact-act-title">${escapeHtml(a.exercise)}</div>${a.description ? `<div class="compact-act-desc">${escapeHtml(a.description)}</div>` : ''}${vBtn ? `<div style="margin-top:6px;">${vBtn}</div>` : ''}</div>`; }).join('')}</div>`
     : `<div class="session-table-wrap"><table class="squad-table table-compact"><thead><tr><th>Tipo</th><th>Ejercicio</th><th>Descripción</th><th>Carga</th><th>Medición</th>${hasAnyVideo ? '<th>Video</th>' : ''}</tr></thead><tbody>${acts.map((a, idx) => { const vBtn = renderActivityVideoBtnHtml(s.id, idx, a); return `<tr><td><span class="comp-pill">${escapeHtml(a.type)}</span></td><td class="text-strong">${escapeHtml(a.exercise)}</td><td class="text-xs">${escapeHtml(a.description || '-')}</td><td><span class="load-pill load-${normCssToken(a.load)}">${escapeHtml(a.load)}</span></td><td class="tabular text-royal">${escapeHtml(a.measureType)}: <strong>${escapeHtml(a.measureValue)}</strong></td>${hasAnyVideo ? `<td>${vBtn || '<span class="text-muted">—</span>'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>`;
   const scopeTag = scope === 'individual' ? `<span class="match-type-badge type-analyzed" style="background:#7c3aed;border-color:#7c3aed;color:#fff;">Individual</span>` : `<span class="comp-pill">Grupal</span>`;
-  return `<div class="session-card" style="${scope === 'individual' ? 'border-left-color:#7c3aed;' : ''}"><div class="session-card-head"><div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;"><div class="session-title">${escapeHtml(s.title)}</div>${scopeTag}</div><div class="session-meta tabular">${escapeHtml(formatShortDateEs(s.date))} • ${escapeHtml(s.turn)} • ${acts.length} act.</div></div><div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;"><span class="load-pill load-${normCssToken(s.load)}">Carga ${escapeHtml(s.load)}</span><button class="btn btn-xs edit-only" onclick="openTrainingSessionModal('${scope}', ${pidArg}, '${s.id}')">Editar</button><button class="btn btn-icon-del" onclick="deleteTrainingSession('${scope}', ${pidArg}, '${s.id}')">&times;</button></div></div>${activitiesHtml}${s.notes ? `<div class="hint-text">Notas: <span class="text-secondary">${escapeHtml(s.notes)}</span></div>` : ''}</div>`;
+
+  let extraBadgeHtml = '';
+  let extraActionHtml = '';
+  if (scope === 'individual' && playerId) {
+    const isDone = Boolean(s.completed);
+    extraBadgeHtml = `<span class="avail-pill ${isDone ? 'avail-ok' : 'avail-warn'}">${isDone ? '✓ Completado' : 'Pendiente'}</span>`;
+    extraActionHtml = (isPlayerUser() && isDone)
+      ? `<span class="avail-pill avail-ok" title="Puedes seguir viendo los ejercicios y videos">🔒 Completado (no modificable)</span>`
+      : `<button type="button" class="btn-complete-toggle ${isDone ? 'is-done' : ''}" onclick="toggleIndividualSessionCompleted(${playerId}, '${s.id}')">${isDone ? '✓ Completado' : 'Marcar completado'}</button>`;
+  } else if (scope === 'group') {
+    if (playerId) {
+      const pGrade = getPlayerGroupGradeInSession(s, playerId);
+      const isGrpDone = isGroupSessionCompletedByPlayer(s, playerId);
+      extraBadgeHtml = `${isGrpDone ? `<span class="avail-pill avail-ok">✓ Completado</span>` : ''}${pGrade !== null ? renderGroupGradePillHtml(pGrade, false) : ''}`;
+      if (isPlayerUser()) {
+        extraActionHtml = isGrpDone
+          ? `<span class="avail-pill avail-ok" title="Puedes seguir viendo los ejercicios y videos">🔒 Completado (no modificable)</span>`
+          : `<button type="button" class="btn-complete-toggle" onclick="markGroupSessionCompletedByPlayer(${playerId}, '${s.id}')">Marcar completado</button>`;
+      }
+    } else {
+      const gradeVals = Object.values(s.playerGrades || {}).map(Number).filter(n => Number.isFinite(n) && n >= 0 && n <= 7);
+      if (gradeVals.length) {
+        const gAvg = Math.round((gradeVals.reduce((a, b) => a + b, 0) / gradeVals.length) * 10) / 10;
+        const { tone } = getGroupGradeToneAndLabel(gAvg);
+        extraBadgeHtml = `<span class="train-grade-pill tone-${tone}" title="Promedio del grupo en esta sesión">Notas: ${gradeVals.length}/${(appState.squad || []).length} · Prom ${gAvg.toFixed(1)}/7</span>`;
+      }
+      extraActionHtml = `<button type="button" class="btn btn-xs btn-gold edit-only" onclick="openGroupGradesModal('${s.id}')">★ Notas (0–7)</button>`;
+    }
+  }
+
+  return `<div class="session-card" style="${scope === 'individual' ? (s.completed ? 'border-left-color:#059669;' : 'border-left-color:#7c3aed;') : ''}"><div class="session-card-head"><div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;"><div class="session-title">${escapeHtml(s.title)}</div>${scopeTag}${extraBadgeHtml}</div><div class="session-meta tabular">${escapeHtml(formatShortDateEs(s.date))} • ${escapeHtml(s.turn)} • ${acts.length} act.${scope === 'individual' && s.completed && s.completedAt ? ` • Completado ${escapeHtml(formatShortDateEs(s.completedAt))}` : ''}</div></div><div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;"><span class="load-pill load-${normCssToken(s.load)}">Carga ${escapeHtml(s.load)}</span>${extraActionHtml}<button class="btn btn-xs edit-only" onclick="openTrainingSessionModal('${scope}', ${pidArg}, '${s.id}')">Editar</button><button class="btn btn-icon-del" onclick="deleteTrainingSession('${scope}', ${pidArg}, '${s.id}')">&times;</button></div></div>${activitiesHtml}${s.notes ? `<div class="hint-text">Notas: <span class="text-secondary">${escapeHtml(s.notes)}</span></div>` : ''}</div>`;
 }
 
 function deleteTrainingSession(scope, playerId, sessionId) {
@@ -3507,12 +4620,37 @@ function renderEntrenamientoView() {
       ? ((latestTest.protocolLabel && !/bater[íi]a/i.test(latestTest.protocolLabel)) ? latestTest.protocolLabel : (latestTest.sprint30 ? `30m: ${latestTest.sprint30}s` : 'Pruebas Físicas'))
       : 'Sin pruebas';
     const perfTotal = selPlayer ? aggregateMatchStats(selPlayer.matchLogs, 'competition', 'ALL').total : { pj: 0, avgRating: '-' }, tp = selPlayer?.trainingProfile || { workload: 'Media', objective: '', notes: '' }, indSessions = (selPlayer?.individualTrainings || []).slice().sort((a, b) => b.date.localeCompare(a.date));
+    const selGrpGrade = selPlayer ? computePlayerGroupTrainingGrade(selPlayer.id) : { avg: null, avgText: '—', count: 0, tone: 'empty', label: 'Sin notas', entries: [] };
+    const selIndDone = indSessions.filter(s => s.completed).length;
+    const allGroupSorted = (appState.groupTrainings || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
-    body.innerHTML = `<div class="train-players-layout"><div class="player-train-list"><div style="padding:10px 12px; border-bottom:1px solid var(--border); background:var(--bg-subtle);"><input type="text" class="search-input" style="width:100%;" placeholder="Buscar jugador..." value="${escapeHtml(trainPlayerQuery)}" oninput="trainPlayerQuery=this.value; renderEntrenamientoView();" /></div><div class="player-train-scroll">${filteredSquad.map(p => { const pLoad = p.trainingProfile?.workload || (isPlayerAvailable(p) ? 'Media' : 'Descarga'), sCount = (p.individualTrainings || []).length; return `<div class="player-train-item ${selPlayer && p.id === selPlayer.id ? 'selected' : ''}" onclick="selectedTrainPlayerId=${p.id}; renderEntrenamientoView();"><div class="player-cell"><img class="player-mini-photo" src="${p.photo}" alt="" style="width:36px; height:36px;" /><div><div class="player-cell-name" style="font-size:13px;"><span class="player-cell-num">#${p.number}</span>${escapeHtml(p.name)} ${renderMedIconOnlyHtml(p)}</div><div class="hint-text">${escapeHtml(getPosObj(p.posCode).short)} • ${sCount} ses. ind.</div></div></div><div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px;"><span class="load-pill load-${normCssToken(pLoad)}">${escapeHtml(pLoad)}</span>${availBadgeHtml(p, true)}</div></div>`; }).join('') || `<div class="empty-state">Sin coincidencias.</div>`}</div></div>
-      ${selPlayer ? `<div class="stack-md"><div class="panel-box"><div class="flex-between" style="flex-wrap:wrap; gap:12px;"><div class="player-cell"><img class="player-mini-photo" src="${selPlayer.photo}" alt="" style="width:54px; height:54px; border-radius:8px;" /><div><div style="font-size:16.5px; font-weight:700; color:var(--rm-navy);">#${selPlayer.number} ${escapeHtml(selPlayer.name)}</div><div class="hint-text">${escapeHtml(getPosObj(selPlayer.posCode).label)} • ${selPlayer.age} años • ${escapeHtml(selPlayer.foot)}</div><div style="margin-top:4px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">${availBadgeHtml(selPlayer)}${renderMedStatusBadgeHtml(selPlayer.clinicalStatus)}<span class="comp-pill tabular">Nota DT: ${perfTotal.avgRating} (${perfTotal.pj} PJ)</span></div></div></div><div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-sm btn-gold" onclick="selectedTrainPlayerId=${selPlayer.id}; trainTestsScope='player'; switchEntrenamientoTab('tests');">Pruebas Físicas</button><button class="btn btn-sm" onclick="navigateTo('Plantilla'); openPlayerCard(${selPlayer.id});">Ver Ficha Completa</button><button class="btn btn-sm btn-primary edit-only" onclick="openTrainingSessionModal('individual', ${selPlayer.id}, null, '${TODAY}')">+ Nueva Sesión Individual</button></div></div><div class="kpi-strip" style="margin-top:12px;"><div class="kpi-box"><div class="kpi-lbl">Carga Actual</div><div class="kpi-val" style="font-size:15px;"><span class="load-pill load-${normCssToken(tp.workload)}">${escapeHtml(tp.workload)}</span></div></div><div class="kpi-box"><div class="kpi-lbl">Última Prueba Física</div><div class="kpi-val tabular" style="font-size:13px;">${escapeHtml(latestTestLabel)}</div></div><div class="kpi-box"><div class="kpi-lbl">Sesiones Personales</div><div class="kpi-val tabular">${indSessions.length}</div></div></div></div>
+    body.innerHTML = `<div class="train-players-layout"><div class="player-train-list"><div style="padding:10px 12px; border-bottom:1px solid var(--border); background:var(--bg-subtle);"><input type="text" class="search-input" style="width:100%;" placeholder="Buscar jugador..." value="${escapeHtml(trainPlayerQuery)}" oninput="trainPlayerQuery=this.value; renderEntrenamientoView();" /></div><div class="player-train-scroll">${filteredSquad.map(p => { const pLoad = p.trainingProfile?.workload || (isPlayerAvailable(p) ? 'Media' : 'Descarga'), sCount = (p.individualTrainings || []).length, pGrpG = computePlayerGroupTrainingGrade(p.id); return `<div class="player-train-item ${selPlayer && p.id === selPlayer.id ? 'selected' : ''}" onclick="selectedTrainPlayerId=${p.id}; renderEntrenamientoView();"><div class="player-cell"><img class="player-mini-photo" src="${p.photo}" alt="" style="width:36px; height:36px;" /><div><div class="player-cell-name" style="font-size:13px;"><span class="player-cell-num">#${p.number}</span>${escapeHtml(p.name)} ${renderMedIconOnlyHtml(p)}</div><div class="hint-text">${escapeHtml(getPosObj(p.posCode).short)} • ${sCount} ses. ind.</div></div></div><div style="display:flex; flex-direction:column; align-items:flex-end; gap:3px;"><span class="load-pill load-${normCssToken(pLoad)}">${escapeHtml(pLoad)}</span>${pGrpG.count ? `<span class="train-grade-pill tone-${pGrpG.tone}">Entreno ${pGrpG.avgText}/7</span>` : availBadgeHtml(p, true)}</div></div>`; }).join('') || `<div class="empty-state">Sin coincidencias.</div>`}</div></div>
+      ${selPlayer ? `<div class="stack-md"><div class="panel-box"><div class="flex-between" style="flex-wrap:wrap; gap:12px;"><div class="player-cell"><img class="player-mini-photo" src="${selPlayer.photo}" alt="" style="width:54px; height:54px; border-radius:8px;" /><div><div style="font-size:16.5px; font-weight:700; color:var(--rm-navy);">#${selPlayer.number} ${escapeHtml(selPlayer.name)}</div><div class="hint-text">${escapeHtml(getPosObj(selPlayer.posCode).label)} • ${selPlayer.age} años • ${escapeHtml(selPlayer.foot)}</div><div style="margin-top:4px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;">${availBadgeHtml(selPlayer)}${renderMedStatusBadgeHtml(selPlayer.clinicalStatus)}<span class="comp-pill tabular">Nota DT: ${perfTotal.avgRating} (${perfTotal.pj} PJ)</span><span class="train-grade-pill tone-${selGrpGrade.tone}">Nota Entren. Grupal: ${selGrpGrade.count ? `${selGrpGrade.avgText}/7 (${selGrpGrade.count})` : 'Sin notas'}</span></div></div></div><div style="display:flex; gap:8px; flex-wrap:wrap;"><button class="btn btn-sm btn-gold" onclick="selectedTrainPlayerId=${selPlayer.id}; trainTestsScope='player'; switchEntrenamientoTab('tests');">Pruebas Físicas</button><button class="btn btn-sm" onclick="navigateTo('Plantilla'); openPlayerCard(${selPlayer.id});">Ver Ficha Completa</button><button class="btn btn-sm btn-primary edit-only" onclick="openTrainingSessionModal('individual', ${selPlayer.id}, null, '${TODAY}')">+ Nueva Sesión Individual</button></div></div><div class="kpi-strip" style="margin-top:12px;"><div class="kpi-box"><div class="kpi-lbl">Nota Entren. Grupal (0–7)</div><div class="kpi-val tabular" style="font-size:16px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;"><span>${selGrpGrade.count ? `${selGrpGrade.avgText} / 7.0` : 'Sin notas'}</span>${selGrpGrade.count ? renderGroupGradePillHtml(selGrpGrade, true) : ''}</div><div class="hint-text">${selGrpGrade.count ? `${selGrpGrade.count} ses. evaluadas` : 'Sin evaluar'}</div></div><div class="kpi-box"><div class="kpi-lbl">Carga Actual</div><div class="kpi-val" style="font-size:15px;"><span class="load-pill load-${normCssToken(tp.workload)}">${escapeHtml(tp.workload)}</span></div></div><div class="kpi-box"><div class="kpi-lbl">Última Prueba Física</div><div class="kpi-val tabular" style="font-size:13px;">${escapeHtml(latestTestLabel)}</div></div><div class="kpi-box"><div class="kpi-lbl">Sesiones Personales</div><div class="kpi-val tabular">${indSessions.length} <span class="hint-text">(${selIndDone} comp.)</span></div></div></div></div>
+      <div class="panel-box stack-sm">
+        <div class="fm-section-title mb-0">
+          <span>Nota de Entrenamiento Grupal del Jugador (0 a 7)</span>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+            ${renderGroupGradePillHtml(selGrpGrade, false)}
+            <button class="btn btn-xs btn-gold edit-only" onclick="switchEntrenamientoTab('group')">Ir a Grupales →</button>
+          </div>
+        </div>
+        ${allGroupSorted.length ? `<div class="stack-sm">${allGroupSorted.slice(0, 8).map(gs => {
+          const gVal = getPlayerGroupGradeInSession(gs, selPlayer.id);
+          return `<div class="dt-compact-session-row">
+            <div>
+              <div class="text-strong" style="font-size:12.5px;">${escapeHtml(gs.title)}</div>
+              <div class="hint-text">${escapeHtml(formatShortDateEs(gs.date))} · ${escapeHtml(gs.turn || 'Mañana')} · Carga ${escapeHtml(gs.load || 'Media')}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              ${gVal !== null ? renderGroupGradePillHtml(gVal, false) : `<span class="train-grade-pill tone-empty">Sin nota</span>`}
+              <button class="btn btn-xs edit-only" onclick="openGroupGradesModal('${gs.id}')">${gVal !== null ? 'Cambiar' : '+ Nota'}</button>
+            </div>
+          </div>`;
+        }).join('')}</div>` : `<div class="empty-state" style="padding:12px;">No hay entrenamientos grupales programados todavía.</div>`}
+      </div>
       ${renderMonthlyTrainingCalendarHtml('train_player', selPlayer.id)}
       <div class="panel-box"><div class="fm-section-title">Gestión de Carga de Trabajo Individual</div><div class="form-grid-3 mb-sm"><div><label class="field-label">Nivel de Carga</label><select id="tpWorkload" class="input-control"><option value="Baja" ${tp.workload === 'Baja' ? 'selected' : ''}>Baja</option><option value="Media" ${tp.workload === 'Media' ? 'selected' : ''}>Media</option><option value="Alta" ${tp.workload === 'Alta' ? 'selected' : ''}>Alta</option><option value="Descarga" ${tp.workload === 'Descarga' ? 'selected' : ''}>Descarga / Readaptación</option></select></div><div><label class="field-label">Objetivo Individual</label><input type="text" id="tpObjective" class="input-control" value="${escapeHtml(tp.objective || '')}" placeholder="Ej. Potencia explosiva y definición" /></div><div><label class="field-label">Observación Médica / Física</label><input type="text" id="tpNotes" class="input-control" value="${escapeHtml(tp.notes || '')}" placeholder="Ej. Controlar carga en isquiotibiales" /></div></div><div style="display:flex; justify-content:flex-end;"><button class="btn btn-primary btn-sm edit-only" onclick="savePlayerWorkload(${selPlayer.id})">Guardar Carga de Trabajo</button></div></div>
-      <div class="panel-box"><div class="fm-section-title"><span>Sesiones Individuales Asignadas (${indSessions.length})</span><button class="btn btn-xs btn-primary edit-only" onclick="openTrainingSessionModal('individual', ${selPlayer.id}, null, '${TODAY}')">+ Agregar Sesión Personal</button></div><div class="stack-sm">${indSessions.map(s => renderTrainingSessionCardHtml(s, 'individual', selPlayer.id)).join('') || `<div class="empty-state">Este jugador aún no tiene sesiones individuales asignadas.</div>`}</div></div></div>` : `<div class="panel-box empty-state">Selecciona un jugador para gestionar su carga.</div>`}</div>`;
+      <div class="panel-box"><div class="fm-section-title"><span>Sesiones Individuales Asignadas (${selIndDone}/${indSessions.length} completadas)</span><button class="btn btn-xs btn-primary edit-only" onclick="openTrainingSessionModal('individual', ${selPlayer.id}, null, '${TODAY}')">+ Agregar Sesión Personal</button></div><div class="stack-sm">${indSessions.map(s => renderTrainingSessionCardHtml(s, 'individual', selPlayer.id)).join('') || `<div class="empty-state">Este jugador aún no tiene sesiones individuales asignadas.</div>`}</div></div></div>` : `<div class="panel-box empty-state">Selecciona un jugador para gestionar su carga.</div>`}</div>`;
   }
   applyReadOnlyUiState();
 }
@@ -3536,6 +4674,26 @@ function openTrainingSessionModal(scope = 'group', playerId = null, sessionId = 
   const badge = document.getElementById('trScopeBadge'); badge.textContent = scope === 'group' ? 'Equipo Completo' : (p ? `#${p.number} ${p.name}` : 'Individual'); badge.className = `match-type-badge ${scope === 'group' ? 'type-analyzed' : 'type-basic'}`;
   const dateVal = existing?.date || defaultDate || TODAY; document.getElementById('trDate').value = dateVal; document.getElementById('trTurn').value = existing?.turn || 'Mañana (09:30)'; document.getElementById('trLoad').value = existing?.load || 'Media'; document.getElementById('trTitle').value = existing?.title || ''; document.getElementById('trNotes').value = existing?.notes || '';
   const weekWrap = document.getElementById('trWeekStyleWrap'); weekWrap.style.display = scope === 'group' ? 'block' : 'none'; if (scope === 'group') document.getElementById('trWeekStyle').value = (appState.weekStyles || {})[getMondayIsoOf(dateVal)] || 'Equilibrado';
+  const gradesWrap = document.getElementById('trGroupGradesWrap');
+  const gradesList = document.getElementById('trGroupGradesList');
+  if (gradesWrap && gradesList) {
+    if (scope === 'group') {
+      gradesWrap.style.display = 'block';
+      gradesList.innerHTML = (appState.squad || []).map(pl => {
+        const cur = existing ? getPlayerGroupGradeInSession(existing, pl.id) : null;
+        return `<div class="train-grade-row">
+          <div class="train-grade-player">
+            <img class="player-mini-photo" src="${pl.photo}" alt="" style="width:28px; height:28px;" />
+            <div style="min-width:0; font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span class="player-cell-num">#${pl.number}</span>${escapeHtml(pl.name)}</div>
+          </div>
+          <input type="number" class="input-control train-grade-input tr-grp-grade-inp" data-pid="${pl.id}" min="0" max="7" step="0.1" placeholder="0–7" value="${cur !== null ? cur.toFixed(1) : ''}" />
+        </div>`;
+      }).join('') || `<div class="hint-text">Agrega jugadores en Plantilla para calificarlos.</div>`;
+    } else {
+      gradesWrap.style.display = 'none';
+      gradesList.innerHTML = '';
+    }
+  }
   tempTrActivities = existing?.activities?.length ? JSON.parse(JSON.stringify(existing.activities)).slice(0, 5) : [createEmptyActivity()]; renderTrainingActivitiesBuilder(); openModal('trainingSessionModal');
 }
 
@@ -3548,11 +4706,28 @@ document.getElementById('btnSaveTrainingSession').addEventListener('click', () =
 
   if (trModalCtx.scope === 'group') {
     if (!appState.groupTrainings) appState.groupTrainings = []; if (!appState.weekStyles) appState.weekStyles = {}; appState.weekStyles[getMondayIsoOf(date)] = document.getElementById('trWeekStyle').value;
+    const inlineGrades = {};
+    document.querySelectorAll('#trGroupGradesList .tr-grp-grade-inp').forEach(inp => {
+      const raw = inp.value.trim();
+      if (raw === '') return;
+      const n = Number(raw);
+      if (Number.isFinite(n)) inlineGrades[String(inp.dataset.pid)] = Math.round(Math.max(0, Math.min(7, n)) * 10) / 10;
+    });
+    sessionObj.playerGrades = inlineGrades;
     const idx = appState.groupTrainings.findIndex(s => s.id === newId); if (idx !== -1) appState.groupTrainings[idx] = sessionObj; else appState.groupTrainings.unshift(sessionObj); selectedTrainingDate = date;
   } else {
     const p = appState.squad.find(x => x.id === trModalCtx.playerId); if (!p) return; if (!p.individualTrainings) p.individualTrainings = [];
     const idx = p.individualTrainings.findIndex(s => s.id === newId);
-    if (idx !== -1) p.individualTrainings[idx] = sessionObj; else { p.individualTrainings.unshift(sessionObj); p.history.unshift({ date, type: 'test', category: 'Entrenamiento Individual', summary: `${title} (${validActivities.length} act. • Carga ${sessionObj.load})`, note: sessionObj.notes }); }
+    if (idx !== -1) {
+      sessionObj.completed = Boolean(p.individualTrainings[idx].completed);
+      sessionObj.completedAt = p.individualTrainings[idx].completedAt || '';
+      p.individualTrainings[idx] = sessionObj;
+    } else {
+      sessionObj.completed = false;
+      sessionObj.completedAt = '';
+      p.individualTrainings.unshift(sessionObj);
+      p.history.unshift({ date, type: 'test', category: 'Entrenamiento Individual', summary: `${title} (${validActivities.length} act. • Carga ${sessionObj.load})`, note: sessionObj.notes });
+    }
     selectedTrainingDate = date;
   }
   saveState(); closeModal('trainingSessionModal');
@@ -3680,7 +4855,7 @@ const PLAYER_FRIENDLY_SURVEY_NAMES = {
 };
 
 function getPlayerSurveyStatus(p, dateIso = TODAY) {
-  if (!p) return { total: 0, answered: 0, pending: [], items: [], isUpToDate: true };
+  if (!p) return { total: 0, answered: 0, pending: [], completed: [], items: [], isUpToDate: true, state: 'complete', pct: 100 };
   ensurePlayerMedicalData(p);
   const scheduled = getScheduledTestsForDate(dateIso, p.id);
   const items = scheduled.map(t => {
@@ -3695,68 +4870,149 @@ function getPlayerSurveyStatus(p, dateIso = TODAY) {
     };
   });
   const pending = items.filter(i => !i.done);
-  return { total: items.length, answered: items.length - pending.length, pending, items, isUpToDate: pending.length === 0 };
+  const completed = items.filter(i => i.done);
+  const total = items.length;
+  const answered = completed.length;
+  const isUpToDate = pending.length === 0;
+  const state = isUpToDate ? 'complete' : (answered === 0 ? 'none' : 'partial');
+  const pct = total === 0 ? 100 : Math.round((answered / total) * 100);
+  return { total, answered, pending, completed, items, isUpToDate, state, pct };
 }
 
 function renderSurveyStatusPillHtml(p, dateIso = TODAY, compact = false) {
   const st = getPlayerSurveyStatus(p, dateIso);
-  if (st.isUpToDate) {
-    const lbl = st.total === 0 ? 'Al día' : (compact ? `Al día (${st.answered}/${st.total})` : `Encuestas: Al día (${st.answered}/${st.total})`);
-    return `<span class="avail-pill avail-ok" title="Encuestas respondidas">${lbl}</span>`;
+  if (st.state === 'complete') {
+    const lbl = st.total === 0 ? 'Al día' : (compact ? `Completo (${st.answered}/${st.total})` : `Tests: Completo (${st.answered}/${st.total})`);
+    return `<span class="avail-pill avail-ok" title="Todos los tests respondidos">${lbl}</span>`;
   }
   const missingNames = st.pending.map(x => x.shortName).join(', ');
-  const lbl = compact ? `Falta responder (${st.pending.length})` : `Falta responder (${st.pending.length}/${st.total})`;
-  return `<span class="avail-pill avail-warn" title="Pendiente: ${escapeHtml(missingNames)}">${lbl}</span>`;
+  if (st.state === 'none') {
+    const lbl = compact ? `Sin responder (0/${st.total})` : `Alerta: Sin responder (0/${st.total})`;
+    return `<span class="avail-pill avail-no" title="Falta responder todos: ${escapeHtml(missingNames)}">${lbl}</span>`;
+  }
+  const lbl = compact ? `En progreso (${st.answered}/${st.total})` : `En progreso (${st.answered}/${st.total})`;
+  return `<span class="avail-pill avail-warn" title="Falta responder: ${escapeHtml(missingNames)}">${lbl}</span>`;
 }
 
-function renderPlayerSurveyAlertBannerHtml(p, isPl, dateIso = TODAY) {
+function renderPlayerSurveyAlertBannerHtml(p, isPl, dateIso = TODAY, options = {}) {
   const st = getPlayerSurveyStatus(p, dateIso);
-  if (st.isUpToDate) return '';
+  const alwaysShow = Boolean(options && options.alwaysShow);
+  if (st.state === 'complete' && !alwaysShow) return '';
   const isToday = dateIso === TODAY;
   const dateTxt = isToday ? 'hoy' : `el ${formatShortDateEs(dateIso)}`;
-  const missingSummary = st.pending.map(x => isPl ? x.friendlyName : x.name).join(' • ');
-  if (isPl) {
-    return `<div class="survey-status-banner is-pending">
-      <div>
-        <div class="survey-banner-title"><span>Alerta de Encuestas (${escapeHtml(dateTxt)}):</span><span class="avail-pill avail-warn">Falta responder (${st.pending.length})</span></div>
-        <div class="survey-banner-sub">Todavía te falta completar: <strong>${escapeHtml(missingSummary)}</strong>. Al responderlos esta alerta desaparecerá automáticamente.</div>
-      </div>
-      <div class="survey-banner-actions">
-        ${st.pending.map(item => `<button type="button" class="btn btn-xs btn-primary" onclick="openMedicalTestModal('${item.instrument}', ${p.id}, '${dateIso}')">Responder ${escapeHtml(item.shortName)}</button>`).join('')}
-      </div>
-    </div>`;
+  const trSt = getPlayerTrainingStatusForDate(p, dateIso);
+  const blockedPending = st.pending.filter(item => item.instrument === 'srpe' && !trSt.canAnswerPostTraining);
+  const availablePending = st.pending.filter(item => !(item.instrument === 'srpe' && !trSt.canAnswerPostTraining));
+  const missingAvailableSummary = availablePending.map(x => isPl ? x.friendlyName : x.shortName).join(' • ');
+  const blockedReasonText = trSt.hasSessions
+    ? `falta completar ${trSt.missingReasons.join(' + ')}`
+    : 'sin entrenamiento ni sesión de kinesiología hoy';
+  const blockedSummary = blockedPending.map(x => `${isPl ? x.friendlyName : x.shortName} (${blockedReasonText})`).join(' • ');
+  const doneSummary = st.completed.map(x => isPl ? x.friendlyName : x.shortName).join(' • ');
+
+  const bannerCls = st.state === 'complete' ? 'is-ok' : st.state === 'none' ? 'is-none' : 'is-partial';
+  const fillCls = st.state === 'complete' ? 'is-ok' : st.state === 'none' ? 'is-none' : 'is-partial';
+  const pillCls = st.state === 'complete' ? 'avail-ok' : st.state === 'none' ? 'avail-no' : 'avail-warn';
+  const iconGlyph = st.state === 'complete' ? '✓' : st.state === 'none' ? '!' : '◐';
+
+  const pillLabel = st.state === 'complete'
+    ? (st.total === 0 ? 'Sin pendientes' : `Completo (${st.answered}/${st.total})`)
+    : `${st.answered} listos · ${availablePending.length} faltan${blockedPending.length ? ` · ${blockedPending.length} bloqueado` : ''}`;
+
+  let titleTxt = '';
+  let subParts = [];
+  if (st.state === 'complete') {
+    titleTxt = st.total === 0
+      ? (isPl ? `Sin tests pendientes (${dateTxt})` : `Sin tests programados (${dateTxt})`)
+      : (isPl ? `¡Tests completos (${dateTxt})!` : `Tests completos (${dateTxt})`);
+    subParts.push(st.total === 0
+      ? (isPl ? 'No tienes cuestionarios programados para esta fecha.' : 'No hay cuestionarios programados para esta fecha.')
+      : `Completados: <strong>${escapeHtml(doneSummary)}</strong>.`);
+  } else {
+    titleTxt = st.state === 'none'
+      ? (isPl ? `Tests del día (${dateTxt}): 0 de ${st.total} completados` : `Tests pendientes (${dateTxt}): 0/${st.total}`)
+      : (isPl ? `Tests del día (${dateTxt}): ${st.answered} de ${st.total} completados` : `Tests en progreso (${dateTxt}): ${st.answered}/${st.total}`);
+    subParts.push(`Completados: <strong>${doneSummary ? escapeHtml(doneSummary) : 'Ninguno'}</strong>`);
+    if (missingAvailableSummary) subParts.push(`Faltan hoy: <strong>${escapeHtml(missingAvailableSummary)}</strong>`);
+    if (blockedSummary) subParts.push(`Bloqueados: <strong>${escapeHtml(blockedSummary)}</strong>`);
   }
-  return `<div class="survey-status-banner is-pending">
-    <div>
-      <div class="survey-banner-title"><span>Control de Encuestas (${escapeHtml(dateTxt)}):</span><span class="avail-pill avail-warn">Falta responder (${st.pending.length}/${st.total})</span></div>
-      <div class="survey-banner-sub">Pendiente: <strong>${escapeHtml(missingSummary)}</strong> (${st.answered}/${st.total} respondidas).</div>
+  const subHtml = subParts.join(' &nbsp;·&nbsp; ');
+
+  const progressHtml = st.total > 0
+    ? `<div class="survey-progress-row">
+        <div class="survey-progress-track"><div class="survey-progress-fill ${fillCls}" style="width:${st.pct}%;"></div></div>
+        <span class="survey-progress-pct">${st.answered}/${st.total} (${st.pct}%)</span>
+      </div>`
+    : '';
+
+  const actionsHtml = st.state === 'complete'
+    ? ''
+    : (isPl
+        ? `<div class="survey-banner-actions">
+            ${availablePending.map(item => `<button type="button" class="btn btn-xs btn-primary" onclick="openMedicalTestModal('${item.instrument}', ${p.id}, '${dateIso}')">Responder ${escapeHtml(item.shortName)}</button>`).join('')}
+            ${blockedPending.map(() => {
+              const goKine = trSt.primaryUnlockAction === 'kinesio';
+              return `<button type="button" class="btn btn-xs" onclick="${goKine ? "document.getElementById('playerDayAgendaBox')?.scrollIntoView({behavior:'smooth'})" : "switchPlayerCardTab('training')"}">${goKine ? 'Completar Kinesiología' : 'Ir a Entrenamiento'}</button>`;
+            }).join('')}
+          </div>`
+        : `<div class="survey-banner-actions">
+            ${activeCardTab !== 'tests' ? `<button type="button" class="btn btn-xs" onclick="switchPlayerCardTab('tests')">Ver en Área Médica</button>` : ''}
+            ${!isReadOnlyUser() ? st.pending.map(item => `<button type="button" class="btn btn-xs btn-primary edit-only" onclick="openMedicalTestModal('${item.instrument}', ${p.id}, '${dateIso}')">Aplicar ${escapeHtml(item.shortName)}</button>`).join('') : ''}
+          </div>`);
+
+  return `<div class="survey-status-banner ${bannerCls}">
+    <div class="survey-banner-main">
+      <span class="survey-banner-icon" aria-hidden="true">${iconGlyph}</span>
+      <div class="survey-banner-body">
+        <div class="survey-banner-title"><span>${escapeHtml(titleTxt)}</span><span class="avail-pill ${pillCls}">${escapeHtml(pillLabel)}</span></div>
+        <div class="survey-banner-sub">${subHtml}</div>
+        ${progressHtml}
+      </div>
     </div>
-    <div class="survey-banner-actions">
-      ${activeCardTab !== 'tests' ? `<button type="button" class="btn btn-xs" onclick="switchPlayerCardTab('tests')">Ver en Tests</button>` : ''}
-      ${!isReadOnlyUser() ? st.pending.map(item => `<button type="button" class="btn btn-xs btn-primary edit-only" onclick="openMedicalTestModal('${item.instrument}', ${p.id}, '${dateIso}')">Aplicar ${escapeHtml(item.shortName)}</button>`).join('') : ''}
-    </div>
+    ${actionsHtml}
   </div>`;
 }
 
 function renderMedPendingSurveysReminderHtml(dateIso = TODAY) {
   if (!appState.squad || !appState.squad.length) return '';
-  const pendingPlayers = [];
+  const nonePlayers = [];
+  const partialPlayers = [];
   let upToDateCount = 0;
   appState.squad.forEach(p => {
     const st = getPlayerSurveyStatus(p, dateIso);
-    if (st.isUpToDate) upToDateCount++;
-    else pendingPlayers.push({ player: p, st });
+    if (st.state === 'complete') upToDateCount++;
+    else if (st.state === 'none') nonePlayers.push({ player: p, st });
+    else partialPlayers.push({ player: p, st });
   });
-  if (!pendingPlayers.length) return '';
-  return `<div class="survey-status-banner is-pending" style="flex-direction:column; align-items:stretch;">
-    <div class="flex-between" style="flex-wrap:wrap; gap:8px;">
-      <div>
-        <div class="survey-banner-title"><span>Recordatorio de Encuestas Hoy:</span><span class="avail-pill avail-warn">Falta responder (${pendingPlayers.length})</span><span class="avail-pill avail-ok">Al día (${upToDateCount})</span></div>
-        <div class="survey-banner-sub">Jugadores con cuestionarios pendientes hoy. Haz clic en un jugador para revisar o aplicar en Psicología Deportiva.</div>
+  const pendingPlayers = [...nonePlayers, ...partialPlayers];
+  if (!pendingPlayers.length) {
+    return `<div class="survey-status-banner is-ok">
+      <div class="survey-banner-main">
+        <span class="survey-banner-icon" aria-hidden="true">✓</span>
+        <div class="survey-banner-body">
+          <div class="survey-banner-title"><span>Control de Tests Hoy: ¡Plantel completo!</span><span class="avail-pill avail-ok">Completos (${upToDateCount}/${appState.squad.length})</span></div>
+          <div class="survey-banner-sub">Todos los jugadores del plantel completaron sus cuestionarios programados para hoy.</div>
+        </div>
+      </div>
+    </div>`;
+  }
+  const bannerCls = nonePlayers.length > 0 ? 'is-none' : 'is-partial';
+  const iconGlyph = nonePlayers.length > 0 ? '!' : '◐';
+  return `<div class="survey-status-banner ${bannerCls}" style="flex-direction:column; align-items:stretch;">
+    <div class="survey-banner-main">
+      <span class="survey-banner-icon" aria-hidden="true">${iconGlyph}</span>
+      <div class="survey-banner-body">
+        <div class="survey-banner-title">
+          <span>Control de Tests Hoy:</span>
+          ${nonePlayers.length ? `<span class="avail-pill avail-no">Sin responder (${nonePlayers.length})</span>` : ''}
+          ${partialPlayers.length ? `<span class="avail-pill avail-warn">En progreso (${partialPlayers.length})</span>` : ''}
+          <span class="avail-pill avail-ok">Completos (${upToDateCount})</span>
+        </div>
+        <div class="survey-banner-sub">Rojo: aún no responde nada · Amarillo: respondió parte de sus tests · Haz clic en un jugador para revisar o aplicar en Psicología Deportiva.</div>
       </div>
     </div>
     <div class="survey-reminder-list">
-      ${pendingPlayers.map(({ player, st }) => `<button type="button" class="survey-reminder-chip" onclick="selectedMedPlayerId=${player.id}; activePsySubTab='tests'; switchAreaMedicaTab('psychology');"><strong>#${player.number} ${escapeHtml(player.name)}</strong><span class="chip-missing">Falta: ${escapeHtml(st.pending.map(x => x.shortName).join(', '))}</span></button>`).join('')}
+      ${pendingPlayers.map(({ player, st }) => `<button type="button" class="survey-reminder-chip ${st.state === 'none' ? 'is-none' : 'is-partial'}" onclick="selectedMedPlayerId=${player.id}; activePsySubTab='tests'; switchAreaMedicaTab('psychology');"><strong>#${player.number} ${escapeHtml(player.name)}</strong><span class="chip-missing">${st.answered}/${st.total} · Falta: ${escapeHtml(st.pending.map(x => x.shortName).join(', '))}</span></button>`).join('')}
     </div>
   </div>`;
 }
@@ -3891,10 +5147,17 @@ document.getElementById('btnOpenScheduleMedTestFromTop').addEventListener('click
 function renderKinesioSessionCardHtml(s, scope = 'individual', playerId = null, compact = false) {
   const acts = s.activities || [], pidArg = playerId ? playerId : 'null', isGroup = scope === 'group';
   const hasAnyVideo = acts.some(a => sanitizeActivityVideoUrl(a.videoUrl));
+  const loggedPid = isPlayerUser() ? currentAccount?.playerId : playerId;
+  const isDone = loggedPid ? isKinesioSessionCompletedByPlayer(s, scope, loggedPid) : Boolean(s.completed);
+  const playerCompleteBtn = isPlayerUser()
+    ? (isDone
+        ? `<span class="avail-pill avail-ok">Completada · Solo lectura</span>`
+        : `<button type="button" class="btn btn-xs btn-primary" onclick="markKinesioSessionCompletedByPlayer('${scope}', ${loggedPid}, '${s.id}')">✓ Marcar completada</button>`)
+    : '';
   const actsHtml = compact
     ? `<div class="compact-act-list">${acts.map((a, idx) => { const vBtn = renderActivityVideoBtnHtml(s.id, idx, a); return `<div class="compact-act-card"><div class="compact-act-top"><div style="display:flex; gap:5px; align-items:center;"><span class="comp-pill">${escapeHtml(a.type)}</span><span class="load-pill load-${normCssToken(a.load)}">${escapeHtml(a.load)}</span></div><span class="tabular text-royal text-xs"><strong>${escapeHtml(a.measureValue)}</strong></span></div><div class="compact-act-title">${escapeHtml(a.exercise)}</div>${a.description ? `<div class="compact-act-desc">${escapeHtml(a.description)}</div>` : ''}${vBtn ? `<div style="margin-top:6px;">${vBtn}</div>` : ''}</div>`; }).join('')}</div>`
     : `<div class="session-table-wrap"><table class="squad-table table-compact"><thead><tr><th>Intervención</th><th>Ejercicio / Tratamiento</th><th>Descripción</th><th>Carga</th><th>Medición</th>${hasAnyVideo ? '<th>Video</th>' : ''}</tr></thead><tbody>${acts.map((a, idx) => { const vBtn = renderActivityVideoBtnHtml(s.id, idx, a); return `<tr><td><span class="comp-pill">${escapeHtml(a.type)}</span></td><td class="text-strong">${escapeHtml(a.exercise)}</td><td class="text-xs">${escapeHtml(a.description || '-')}</td><td><span class="load-pill load-${normCssToken(a.load)}">${escapeHtml(a.load)}</span></td><td class="tabular text-royal">${escapeHtml(a.measureType)}: <strong>${escapeHtml(a.measureValue)}</strong></td>${hasAnyVideo ? `<td>${vBtn || '<span class="text-muted">—</span>'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>`;
-  return `<div class="session-card" style="border-left-color:${isGroup ? 'var(--rm-navy)' : 'var(--rm-gold)'};"><div class="session-card-head"><div><div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;"><div class="session-title">${escapeHtml(s.title)}</div>${isGroup ? `<span class="match-type-badge type-analyzed">Grupal</span>` : ''}</div><div class="session-meta tabular">${escapeHtml(formatShortDateEs(s.date))} • ${escapeHtml(s.turn)} • ${escapeHtml(s.kinesiologist || 'Kinesiología')}</div></div><div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;"><span class="comp-pill">${escapeHtml(s.phase)}</span>${!compact ? `<span class="eva-badge">EVA: ${s.painPre ?? '-'}/10 → ${s.painPost ?? '-'}/10</span>` : ''}<span class="load-pill load-${normCssToken(s.load)}">Carga ${escapeHtml(s.load)}</span><button class="btn btn-xs edit-only" onclick="openKinesioSessionModal(${pidArg}, '${s.id}', '${scope}')">Editar</button><button class="btn btn-icon-del" onclick="deleteKinesioSession('${scope}', ${pidArg}, '${s.id}')">&times;</button></div></div>${actsHtml}${s.notes ? `<div class="hint-text">Evolución: <span class="text-secondary">${escapeHtml(s.notes)}</span></div>` : ''}</div>`;
+  return `<div class="session-card" style="border-left-color:${isGroup ? 'var(--rm-navy)' : 'var(--rm-gold)'};"><div class="session-card-head"><div><div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;"><div class="session-title">${escapeHtml(s.title)}</div>${isGroup ? `<span class="match-type-badge type-analyzed">Grupal</span>` : ''}</div><div class="session-meta tabular">${escapeHtml(formatShortDateEs(s.date))} • ${escapeHtml(s.turn)} • ${escapeHtml(s.kinesiologist || 'Kinesiología')}</div></div><div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;"><span class="comp-pill">${escapeHtml(s.phase)}</span>${!compact ? `<span class="eva-badge">EVA: ${s.painPre ?? '-'}/10 → ${s.painPost ?? '-'}/10</span>` : ''}<span class="load-pill load-${normCssToken(s.load)}">Carga ${escapeHtml(s.load)}</span>${playerCompleteBtn}<button class="btn btn-xs edit-only" onclick="openKinesioSessionModal(${pidArg}, '${s.id}', '${scope}')">Editar</button><button class="btn btn-icon-del" onclick="deleteKinesioSession('${scope}', ${pidArg}, '${s.id}')">&times;</button></div></div>${actsHtml}${s.notes ? `<div class="hint-text">Evolución: <span class="text-secondary">${escapeHtml(s.notes)}</span></div>` : ''}</div>`;
 }
 
 function deleteKinesioSession(scope, playerId, sessionId) {
@@ -4384,7 +5647,7 @@ function renderAreaMedicaView() {
         : allMedSched.filter(t => t.target === 'ALL');
       const dayMedTests = selPlayer ? getScheduledTestsForDate(selectedMedDate, selPlayer.id) : getScheduledTestsForDate(selectedMedDate, null);
 
-      psyBodyHtml = `<div class="inst-cards-grid">
+      psyBodyHtml = `${selPlayer ? renderPlayerSurveyAlertBannerHtml(selPlayer, false, selectedMedDate, { alwaysShow: true }) : ''}<div class="inst-cards-grid">
         <div class="inst-action-card"><div><div class="fm-section-title mb-xs">Índice de Hooper</div><div class="kpi-val tabular" style="font-size:18px;">${lastHp ? `${lastHp.total} / 28` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastHp ? `S:${lastHp.sleep} F:${lastHp.fatigue} E:${lastHp.stress} D:${lastHp.doms}` : 'Pre-entreno (~30m)'}</div>${renderFreqCtrl('hooper')}</div><div style="display:flex; gap:5px; margin-top:8px;">${selPlayer ? `<button class="btn btn-xs btn-primary edit-only" style="flex:1;" onclick="openMedicalTestModal('hooper', ${selPlayer.id})">+ Evaluar</button>` : ''}<button class="btn btn-xs edit-only" onclick="openScheduleMedTestModal('${selectedMedDate}', ${targetArg}, 'hooper')">Agendar</button></div></div>
         <div class="inst-action-card"><div><div class="fm-section-title mb-xs">TQR (6–20)</div><div class="kpi-val tabular" style="font-size:18px;">${lastTq ? `${lastTq.score} / 20` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastTq ? (lastTq.score >= 13 ? 'Recuperación adecuada' : 'Alerta recuperación') : 'Antes 1ra sesión'}</div>${renderFreqCtrl('tqr')}</div><div style="display:flex; gap:5px; margin-top:8px;">${selPlayer ? `<button class="btn btn-xs btn-primary edit-only" style="flex:1;" onclick="openMedicalTestModal('tqr', ${selPlayer.id})">+ Evaluar</button>` : ''}<button class="btn btn-xs edit-only" onclick="openScheduleMedTestModal('${selectedMedDate}', ${targetArg}, 'tqr')">Agendar</button></div></div>
         <div class="inst-action-card"><div><div class="fm-section-title mb-xs">s-RPE (CR-10)</div><div class="kpi-val tabular" style="font-size:18px;">${lastRp ? `${lastRp.ua} UA` : 'Sin datos'}</div><div class="hint-text" style="margin-top:3px;">${lastRp ? `RPE ${lastRp.rpe} × ${lastRp.minutes} min` : 'Post-sesión (15–30m)'}</div>${renderFreqCtrl('srpe')}</div><div style="display:flex; gap:5px; margin-top:8px;">${selPlayer ? `<button class="btn btn-xs btn-primary edit-only" style="flex:1;" onclick="openMedicalTestModal('srpe', ${selPlayer.id})">+ Registrar</button>` : ''}<button class="btn btn-xs edit-only" onclick="openScheduleMedTestModal('${selectedMedDate}', ${targetArg}, 'srpe')">Agendar</button></div></div>
@@ -4830,60 +6093,104 @@ function updateMedTestLivePreview() {
 function openMedicalTestModal(instrument, playerId = null, defaultDate = null) {
   if (isReadOnlyUser() && !isPlayerUser()) return requireEditPermission();
   if (!appState.squad.length) return showToast('Primero agrega al menos un jugador en Plantilla');
-  activeMedTestCtx = { instrument };
-  const loggedP = isPlayerUser() ? getLoggedPlayer() : null, pSel = document.getElementById('mtPlayerSelect'); pSel.innerHTML = appState.squad.map(p => `<option value="${p.id}">#${p.number} ${escapeHtml(p.name)}</option>`).join(''); pSel.value = loggedP ? loggedP.id : (playerId || selectedMedPlayerId || appState.squad[0]?.id); pSel.disabled = Boolean(loggedP);
-  document.getElementById('mtDate').value = defaultDate || selectedMedDate || TODAY;
+  const loggedP = isPlayerUser() ? getLoggedPlayer() : null;
+  const targetDate = defaultDate || selectedMedDate || TODAY;
+  const existingEntry = loggedP ? getPlayerTestEntryOnDate(loggedP, instrument, targetDate) : null;
+  const isReadOnlyPlayer = Boolean(loggedP && existingEntry);
+
+  if (loggedP && !isReadOnlyPlayer && instrument === 'srpe') {
+    const trSt = getPlayerTrainingStatusForDate(loggedP, targetDate);
+    if (!trSt.canAnswerPostTraining) {
+      showToast(trSt.missingReasons.length
+        ? `Test Post-Entreno bloqueado · Falta completar: ${trSt.missingReasons.join(' · ')}.`
+        : 'Completa tus entrenamientos y sesiones de kinesiología del día para habilitar el Test Post-Entreno (s-RPE).');
+      if (trSt.primaryUnlockAction === 'kinesio') {
+        document.getElementById('playerDayAgendaBox')?.scrollIntoView({ behavior: 'smooth' });
+      } else if (typeof switchPlayerCardTab === 'function') {
+        switchPlayerCardTab('training');
+      }
+      return;
+    }
+  }
+
+  activeMedTestCtx = { instrument, readOnly: isReadOnlyPlayer };
+  const pSel = document.getElementById('mtPlayerSelect'); pSel.innerHTML = appState.squad.map(p => `<option value="${p.id}">#${p.number} ${escapeHtml(p.name)}</option>`).join(''); pSel.value = loggedP ? loggedP.id : (playerId || selectedMedPlayerId || appState.squad[0]?.id); pSel.disabled = Boolean(loggedP);
+  const dateEl = document.getElementById('mtDate');
+  const timeEl = document.getElementById('mtTime');
+  dateEl.value = targetDate;
+  dateEl.disabled = isReadOnlyPlayer;
   const meta = MEDICAL_INSTRUMENTS.find(i => i.key === instrument) || MEDICAL_INSTRUMENTS[0];
-  const kidTitles = { hooper: '¿Cómo llegas hoy?', tqr: '¿Qué tan recargado estás?', srpe: '¿Qué tan duro estuvo hoy?', restq36: '¿Cómo estuvo tu semana?' };
+  const kidTitles = { hooper: '¿Cómo dormiste y llegas hoy?', tqr: '¿Qué tan recargado estás?', srpe: '¿Qué tan duro estuvo hoy?', restq36: '¿Cómo estuvo tu semana?' };
   document.getElementById('mtModalTitle').textContent = loggedP ? kidTitles[instrument] || meta.name : meta.name;
-  document.getElementById('mtInstrumentBadge').textContent = loggedP ? meta.name : meta.scale;
-  document.getElementById('mtTime').value = instrument === 'hooper' ? '09:00 (~30m pre)' : instrument === 'tqr' ? '08:45 (1ra sesión)' : instrument === 'srpe' ? '11:30 (~20m post)' : 'Control';
+  document.getElementById('mtInstrumentBadge').textContent = isReadOnlyPlayer ? '🔒 Solo lectura' : (loggedP ? meta.name : meta.scale);
+  timeEl.value = (isReadOnlyPlayer && existingEntry?.time) ? existingEntry.time : (instrument === 'hooper' ? '09:00 (~30m pre)' : instrument === 'tqr' ? '08:45 (1ra sesión)' : instrument === 'srpe' ? '11:30 (~20m post)' : 'Control');
+  timeEl.disabled = isReadOnlyPlayer;
   const saveBtn = document.getElementById('btnSaveMedicalTest');
-  if (saveBtn) saveBtn.textContent = loggedP ? 'Enviar mis respuestas al Profe' : 'Guardar Evaluación';
+  if (saveBtn) {
+    saveBtn.style.display = isReadOnlyPlayer ? 'none' : '';
+    saveBtn.textContent = loggedP ? 'Enviar mis respuestas al Profe' : 'Guardar Evaluación';
+  }
 
   const body = document.getElementById('mtFormBody');
+  const lockBannerHtml = isReadOnlyPlayer
+    ? `<div class="kid-test-intro" style="background:#ecfdf5; border-color:#a7f3d0; color:#065f46;"><strong>🔒 Test enviado · Solo lectura (no modificable).</strong> Puedes revisar tus respuestas, pero ya no se pueden cambiar.</div>`
+    : '';
+  const disAttr = isReadOnlyPlayer ? 'disabled' : '';
+
   if (loggedP) {
     if (instrument === 'hooper') {
-      body.innerHTML = `<div class="kid-test-intro">Responde estas 4 preguntas rápidas antes de entrenar. No hay respuestas malas: nos ayuda a cuidarte y evitar lesiones.</div>
-        <div class="stack-sm">${KID_HOOPER_DEF.map(item => `
+      const vals = {
+        hpSleep: existingEntry?.sleep ?? 2,
+        hpFatigue: existingEntry?.fatigue ?? 2,
+        hpStress: existingEntry?.stress ?? 2,
+        hpDoms: existingEntry?.doms ?? 2,
+      };
+      body.innerHTML = `${lockBannerHtml || '<div class="kid-test-intro">Responde estas 4 preguntas rápidas en la mañana antes de entrenar. Una vez enviado, tus respuestas quedan fijas.</div>'}
+        <div class="stack-sm">${KID_HOOPER_DEF.map(item => {
+          const curVal = vals[item.id] ?? 2;
+          return `
           <div class="kid-q-card">
-            <input type="hidden" id="${item.id}" value="2" />
+            <input type="hidden" id="${item.id}" value="${curVal}" />
             <div class="kid-q-head">
               <div style="flex:1; min-width:0;">
-                <div class="flex-between" style="gap:8px;"><span class="kid-q-title">${escapeHtml(item.title)}</span><span class="kid-q-val text-gold" id="kidVal_${item.id}">2 · ${escapeHtml(item.words[2])}</span></div>
+                <div class="flex-between" style="gap:8px;"><span class="kid-q-title">${escapeHtml(item.title)}</span><span class="kid-q-val text-gold" id="kidVal_${item.id}">${curVal} · ${escapeHtml(item.words[curVal] || '')}</span></div>
                 <div class="kid-q-help">${escapeHtml(item.help)}</div>
               </div>
             </div>
             <div class="kid-scale-7">${[1,2,3,4,5,6,7].map(n => {
               const z = n <= 2 ? 'z-good' : n <= 4 ? 'z-mid' : 'z-low';
-              return `<button type="button" class="kid-scale-btn ${z} ${n === 2 ? 'is-active' : ''}" data-kid-${item.id}="1" data-val="${n}" onclick="setKidMedVal('${item.id}', ${n}, '[data-kid-${item.id}]')">${n}</button>`;
+              return `<button type="button" ${disAttr} class="kid-scale-btn ${z} ${n === curVal ? 'is-active' : ''}" data-kid-${item.id}="1" data-val="${n}" onclick="setKidMedVal('${item.id}', ${n}, '[data-kid-${item.id}]')">${n}</button>`;
             }).join('')}</div>
             <div class="kid-scale-ends"><span style="color:#047857;">${escapeHtml(item.low)}</span><span style="color:#be123c;">${escapeHtml(item.high)}</span></div>
-          </div>`).join('')}</div>`;
+          </div>`;
+        }).join('')}</div>`;
     } else if (instrument === 'tqr') {
-      body.innerHTML = `<div class="kid-test-intro">Imagina que tu cuerpo es una batería. Elige cuánta energía recuperaste desde el último entrenamiento o partido (desde <strong>13</strong> ya estás bien).</div>
-        <input type="hidden" id="tqScore" value="15" />
+      const curScore = existingEntry?.score ?? 15;
+      body.innerHTML = `${lockBannerHtml || '<div class="kid-test-intro">Imagina que tu cuerpo es una batería. Elige cuánta energía recuperaste desde el último entrenamiento o partido (una vez enviado no es modificable).</div>'}
+        <input type="hidden" id="tqScore" value="${curScore}" />
         <div class="stack-sm">${KID_TQR_ZONES.map(z => `
           <div class="kid-q-card">
             <div><div class="kid-q-title">${escapeHtml(z.title)}</div><div class="kid-q-help">${escapeHtml(z.hint)}</div></div>
-            <div class="kid-tqr-grid">${z.items.map(([v, shortLbl]) => `<button type="button" class="kid-tqr-btn kid-scale-btn ${z.cls} ${v === 15 ? 'is-active' : ''}" data-kid-tqr="1" data-val="${v}" onclick="setKidMedVal('tqScore', ${v}, '[data-kid-tqr]')"><span class="num">${v}</span><span class="lbl">${escapeHtml(shortLbl)}</span></button>`).join('')}</div>
+            <div class="kid-tqr-grid">${z.items.map(([v, shortLbl]) => `<button type="button" ${disAttr} class="kid-tqr-btn kid-scale-btn ${z.cls} ${v === curScore ? 'is-active' : ''}" data-kid-tqr="1" data-val="${v}" onclick="setKidMedVal('tqScore', ${v}, '[data-kid-tqr]')"><span class="num">${v}</span><span class="lbl">${escapeHtml(shortLbl)}</span></button>`).join('')}</div>
           </div>`).join('')}</div>`;
     } else if (instrument === 'srpe') {
-      body.innerHTML = `<div class="kid-test-intro">Cuéntanos cuántos minutos duró la sesión y qué tan difícil se sintió para ti al terminar.</div>
-        <input type="hidden" id="rpScale" value="5" />
-        <input type="hidden" id="rpMinutes" value="75" />
+      const curMin = existingEntry?.minutes ?? 75;
+      const curRpe = existingEntry?.rpe ?? 5;
+      body.innerHTML = `${lockBannerHtml || '<div class="kid-test-intro">Cuéntanos cuántos minutos duró la sesión y qué tan difícil se sintió para ti al terminar (una vez enviado no es modificable).</div>'}
+        <input type="hidden" id="rpScale" value="${curRpe}" />
+        <input type="hidden" id="rpMinutes" value="${curMin}" />
         <div class="kid-q-card">
-          <div class="flex-between"><div><div class="kid-q-title">1. ¿Cuántos minutos entrenaste o jugaste?</div><div class="kid-q-help">Cuenta desde el calentamiento hasta que terminó la práctica.</div></div><span class="kid-q-val text-gold" id="kidMinVal">75 min</span></div>
+          <div class="flex-between"><div><div class="kid-q-title">1. ¿Cuántos minutos entrenaste o jugaste?</div><div class="kid-q-help">Cuenta desde el calentamiento hasta que terminó la práctica.</div></div><span class="kid-q-val text-gold" id="kidMinVal">${curMin} min</span></div>
           <div class="kid-min-bar">
-            <button type="button" class="kid-min-btn" onclick="stepKidSrpeMinutes(-5)">−5'</button>
-            ${[45,60,75,90].map(m => `<button type="button" class="kid-min-btn ${m === 75 ? 'is-active' : ''}" data-kid-min="1" data-val="${m}" onclick="setKidMedVal('rpMinutes', ${m}, '[data-kid-min]')">${m}'</button>`).join('')}
-            <button type="button" class="kid-min-btn" onclick="stepKidSrpeMinutes(5)">+5'</button>
+            <button type="button" ${disAttr} class="kid-min-btn" onclick="stepKidSrpeMinutes(-5)">−5'</button>
+            ${[45,60,75,90].map(m => `<button type="button" ${disAttr} class="kid-min-btn ${m === curMin ? 'is-active' : ''}" data-kid-min="1" data-val="${m}" onclick="setKidMedVal('rpMinutes', ${m}, '[data-kid-min]')">${m}'</button>`).join('')}
+            <button type="button" ${disAttr} class="kid-min-btn" onclick="stepKidSrpeMinutes(5)">+5'</button>
           </div>
         </div>
         <div class="kid-q-card">
           <div><div class="kid-q-title">2. ¿Qué tan duro se sintió? (0 a 10)</div><div class="kid-q-help">Elige la frase que mejor describe cómo terminaste.</div></div>
           <div class="kid-borg-list">${KID_BORG_DEF.map(b => `
-            <button type="button" class="kid-borg-btn ${b.v === 5 ? 'is-active' : ''}" data-kid-rpe="1" data-val="${b.v}" onclick="setKidMedVal('rpScale', ${b.v}, '[data-kid-rpe]')">
+            <button type="button" ${disAttr} class="kid-borg-btn ${b.v === curRpe ? 'is-active' : ''}" data-kid-rpe="1" data-val="${b.v}" onclick="setKidMedVal('rpScale', ${b.v}, '[data-kid-rpe]')">
               <span class="kid-borg-num">${b.v}</span>
               <div style="flex:1; min-width:0;">
                 <div style="font-size:12.5px; font-weight:700;">${escapeHtml(b.l)}</div>
@@ -4894,26 +6201,31 @@ function openMedicalTestModal(instrument, playerId = null, defaultDate = null) {
         </div>`;
     } else if (instrument === 'restq36') {
       kidRestqActiveTab = 'stress';
-      const renderRqItems = (list, kind, defVal) => list.map(([q, help], idx) => `
+      const stArr = Array.isArray(existingEntry?.stVals) && existingEntry.stVals.length === 6 ? existingEntry.stVals : null;
+      const rcArr = Array.isArray(existingEntry?.rcVals) && existingEntry.rcVals.length === 6 ? existingEntry.rcVals : null;
+      const renderRqItems = (list, kind, defVal, savedArr) => list.map(([q, help], idx) => {
+        const curV = savedArr ? Math.round(Number(savedArr[idx]) || 0) : defVal;
+        return `
         <div class="kid-q-card">
-          <input type="hidden" class="${kind === 'stress' ? 'rq-stress-inp' : 'rq-recov-inp'}" value="${defVal}" />
+          <input type="hidden" class="${kind === 'stress' ? 'rq-stress-inp' : 'rq-recov-inp'}" value="${curV}" />
           <div class="flex-between" style="gap:8px; align-items:flex-start;">
             <div><div class="kid-q-title">${idx + 1}. ${escapeHtml(q)}</div><div class="kid-q-help">${escapeHtml(help)}</div></div>
-            <span class="kid-q-val text-gold" id="kidRqLbl_${kind}_${idx}">${defVal} · ${KID_RESTQ_WORDS[defVal]}</span>
+            <span class="kid-q-val text-gold" id="kidRqLbl_${kind}_${idx}">${curV} · ${KID_RESTQ_WORDS[curV] || ''}</span>
           </div>
           <div class="kid-scale-7">${[0,1,2,3,4,5,6].map(n => {
             const z = kind === 'stress' ? (n <= 2 ? 'z-good' : n <= 4 ? 'z-mid' : 'z-low') : (n >= 4 ? 'z-good' : n >= 2 ? 'z-mid' : 'z-low');
-            return `<button type="button" class="kid-scale-btn ${z} ${n === defVal ? 'is-active' : ''}" data-kid-rq="${kind}_${idx}" data-val="${n}" onclick="setKidRestqVal('${kind}', ${idx}, ${n})">${n}</button>`;
+            return `<button type="button" ${disAttr} class="kid-scale-btn ${z} ${n === curV ? 'is-active' : ''}" data-kid-rq="${kind}_${idx}" data-val="${n}" onclick="setKidRestqVal('${kind}', ${idx}, ${n})">${n}</button>`;
           }).join('')}</div>
           <div class="kid-scale-ends"><span>0 · Nunca</span><span>3 · A veces</span><span>6 · Siempre</span></div>
-        </div>`).join('');
-      body.innerHTML = `<div class="kid-test-intro">Piensa en los <strong>últimos 3 días</strong> (fútbol, colegio y casa) y marca cuántas veces te pasó cada cosa.</div>
+        </div>`;
+      }).join('');
+      body.innerHTML = `${lockBannerHtml || '<div class="kid-test-intro">Piensa en los <strong>últimos 3 días</strong> (fútbol, colegio y casa) y marca cuántas veces te pasó cada cosa.</div>'}
         <div class="kid-tabs">
           <button type="button" id="kidRqTabStress" class="kid-tab-btn is-active" onclick="switchKidRestqTab('stress')">1. Desgaste y presión (6)</button>
           <button type="button" id="kidRqTabRecov" class="kid-tab-btn" onclick="switchKidRestqTab('recovery')">2. Cosas buenas (6)</button>
         </div>
-        <div id="kidRqPanelStress" class="stack-sm">${renderRqItems(KID_RESTQ_STRESS, 'stress', 1)}<button type="button" class="btn btn-full" onclick="switchKidRestqTab('recovery')">Seguir con Parte 2: Cosas buenas &rarr;</button></div>
-        <div id="kidRqPanelRecov" class="stack-sm" style="display:none;">${renderRqItems(KID_RESTQ_RECOV, 'recovery', 4)}</div>`;
+        <div id="kidRqPanelStress" class="stack-sm">${renderRqItems(KID_RESTQ_STRESS, 'stress', 1, stArr)}<button type="button" class="btn btn-full" onclick="switchKidRestqTab('recovery')">Seguir con Parte 2: Cosas buenas &rarr;</button></div>
+        <div id="kidRqPanelRecov" class="stack-sm" style="display:none;">${renderRqItems(KID_RESTQ_RECOV, 'recovery', 4, rcArr)}</div>`;
     }
   } else {
     if (instrument === 'hooper') body.innerHTML = `<div class="hint-text">Escala 1 a 7 por ítem (1 = muy bueno / sin molestia, 7 = muy malo / extremo).</div><div class="form-grid-2"><div><label class="field-label">Calidad de Sueño (1–7)</label><input type="number" id="hpSleep" class="input-control tabular" min="1" max="7" value="2" oninput="updateMedTestLivePreview()" /></div><div><label class="field-label">Fatiga Percibida (1–7)</label><input type="number" id="hpFatigue" class="input-control tabular" min="1" max="7" value="3" oninput="updateMedTestLivePreview()" /></div><div><label class="field-label">Nivel de Estrés (1–7)</label><input type="number" id="hpStress" class="input-control tabular" min="1" max="7" value="2" oninput="updateMedTestLivePreview()" /></div><div><label class="field-label">Dolor Muscular / DOMS (1–7)</label><input type="number" id="hpDoms" class="input-control tabular" min="1" max="7" value="3" oninput="updateMedTestLivePreview()" /></div></div>`;
@@ -4927,11 +6239,21 @@ document.getElementById('btnSaveMedicalTest').addEventListener('click', () => {
   if (isReadOnlyUser() && !isPlayerUser()) return requireEditPermission();
   const loggedP = isPlayerUser() ? getLoggedPlayer() : null, pid = loggedP ? loggedP.id : Number(document.getElementById('mtPlayerSelect').value), p = appState.squad.find(x => x.id === pid); if (!p) return; ensurePlayerMedicalData(p);
   const inst = activeMedTestCtx.instrument, date = document.getElementById('mtDate').value || TODAY, time = document.getElementById('mtTime').value.trim(); let summaryText = '';
+  if (loggedP) {
+    if (activeMedTestCtx.readOnly || hasPlayerAnsweredTestOnDate(loggedP, inst, date)) {
+      closeModal('medicalTestModal');
+      return showToast('Este test ya fue enviado y no se puede modificar.');
+    }
+    if (inst === 'srpe' && !getPlayerTrainingStatusForDate(loggedP, date).canAnswerPostTraining) {
+      closeModal('medicalTestModal');
+      return showToast('Completa tus entrenamientos del día antes de enviar el Test Post-Entreno.');
+    }
+  }
   if (inst === 'hooper') { const sleep = Math.min(7, Math.max(1, Number(document.getElementById('hpSleep').value) || 1)), fatigue = Math.min(7, Math.max(1, Number(document.getElementById('hpFatigue').value) || 1)), stress = Math.min(7, Math.max(1, Number(document.getElementById('hpStress').value) || 1)), doms = Math.min(7, Math.max(1, Number(document.getElementById('hpDoms').value) || 1)), total = sleep + fatigue + stress + doms; summaryText = `Índice de Hooper: ${total}/28 (Sueño:${sleep} Fatiga:${fatigue} Estrés:${stress} DOMS:${doms})`; p.medicalAssessments.hooper.unshift({ id: 'hp_' + Date.now(), date, time, sleep, fatigue, stress, doms, total }); p.history.unshift({ date, type: 'med', category: 'Índice de Hooper', summary: summaryText, note: time }); }
   else if (inst === 'tqr') { const score = Math.min(20, Math.max(6, Number(document.getElementById('tqScore').value) || 6)); summaryText = `TQR: ${score}/20 (${score >= 13 ? 'Adecuada' : 'Insuficiente'})`; p.medicalAssessments.tqr.unshift({ id: 'tq_' + Date.now(), date, time, score }); p.history.unshift({ date, type: 'med', category: 'TQR (Recuperación)', summary: summaryText, note: time }); }
   else if (inst === 'srpe') { const rpe = Math.min(10, Math.max(0, Number(document.getElementById('rpScale').value) || 0)), minutes = Math.max(1, Number(document.getElementById('rpMinutes').value) || 60), ua = Math.round(rpe * minutes); summaryText = `s-RPE: ${ua} UA (CR-10: ${rpe} × ${minutes} min)`; p.medicalAssessments.srpe.unshift({ id: 'rp_' + Date.now(), date, time, rpe, minutes, ua }); p.history.unshift({ date, type: 'test', category: 'Carga Interna s-RPE', summary: summaryText, note: time }); }
   else if (inst === 'restq36') { const stVals = Array.from(document.querySelectorAll('.rq-stress-inp')).map(i => Math.min(6, Math.max(0, Number(i.value) || 0))), rcVals = Array.from(document.querySelectorAll('.rq-recov-inp')).map(i => Math.min(6, Math.max(0, Number(i.value) || 0))), stressAvg = Number((stVals.reduce((a, b) => a + b, 0) / stVals.length).toFixed(2)), recoveryAvg = Number((rcVals.reduce((a, b) => a + b, 0) / rcVals.length).toFixed(2)), balance = Number((recoveryAvg - stressAvg).toFixed(2)); summaryText = `RESTQ-Sport-36 — Estrés: ${stressAvg}/6 • Recup: ${recoveryAvg}/6 • Balance: ${balance > 0 ? '+' : ''}${balance}`; p.medicalAssessments.restq36.unshift({ id: 'rq_' + Date.now(), date, time, stressAvg, recoveryAvg, balance, stVals, rcVals }); p.history.unshift({ date, type: 'med', category: 'RESTQ-Sport-36', summary: summaryText, note: time }); }
-  selectedMedPlayerId = p.id; saveState(); updateMedBadge(); closeModal('medicalTestModal'); if (document.getElementById('viewAreaMedica').classList.contains('active-flex')) renderAreaMedicaView(); if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard(); showToast(loggedP ? 'Respuestas guardadas — tu ficha quedó actualizada' : 'Evaluación guardada');
+  selectedMedPlayerId = p.id; saveState(); updateMedBadge(); closeModal('medicalTestModal'); if (document.getElementById('viewAreaMedica').classList.contains('active-flex')) renderAreaMedicaView(); if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard(); showToast(loggedP ? 'Respuestas enviadas — tu test quedó registrado y bloqueado' : 'Evaluación guardada');
 });
 function sendPlayerMessageToStaff(playerId) {
   if (!isPlayerUser()) return showToast('Solo el jugador puede enviar mensajes al Cuerpo Técnico desde su portal');
@@ -5036,7 +6358,487 @@ document.getElementById('btnSaveKinesioSession').addEventListener('click', () =>
   if (document.getElementById('playerCardView').style.display === 'flex') renderPlayerCard();
 });
 
+// ===== IDENTIDAD DEL EQUIPO, MODO INDIVIDUAL Y PANEL SUPER ADMIN =====
+function renderClubCrestHtml(clubCrest, clubName) {
+  if (clubCrest && typeof clubCrest === 'string' && clubCrest.startsWith('data:image/')) {
+    return `<img src="${clubCrest}" alt="Escudo ${escapeHtml(clubName || 'Equipo')}" />`;
+  }
+  return buildClubCrestPlaceholderSvg(clubName || 'FI');
+}
+
+function updateSidebarClubBrandingUi() {
+  const ws = getActiveWorkspace();
+  const box = document.getElementById('sidebarClubBox');
+  if (!ws || !box) return;
+  const crestEl = document.getElementById('sidebarClubCrest');
+  const nameEl = document.getElementById('sidebarClubName');
+  const modeEl = document.getElementById('sidebarClubMode');
+  const btnBrand = document.getElementById('btnOpenClubBranding');
+  const btnHub = document.getElementById('btnOpenAdminHub');
+  const navHub = document.getElementById('navItemAdminHub');
+  const isSA = isSuperAdminSession();
+
+  if (crestEl) {
+    crestEl.innerHTML = ws.mode === 'solo'
+      ? buildClubCrestPlaceholderSvg('IN')
+      : renderClubCrestHtml(ws.clubCrest, ws.clubName);
+  }
+  if (nameEl) nameEl.textContent = ws.mode === 'solo' ? 'Carpeta Individuales' : ws.clubName;
+  if (modeEl) modeEl.textContent = ws.mode === 'solo' ? 'Modo Individual · Admin DT' : `Plantel · DT ${ws.dtName || ''}`.trim();
+  if (btnBrand) btnBrand.style.display = canCustomizeClubBranding() ? 'inline-flex' : 'none';
+  if (btnHub) btnHub.style.display = isSA ? 'inline-flex' : 'none';
+  if (navHub) navHub.style.display = isSA ? 'flex' : 'none';
+}
+
+function applyWorkspaceModeUi() {
+  const solo = isSoloWorkspace();
+  document.body.classList.toggle('is-solo-workspace', solo);
+
+  const collectiveSections = new Set(['Táctica', 'Partido', 'Competiciones']);
+  document.querySelectorAll('#fmMenu .fm-nav-item').forEach(item => {
+    const sec = item.dataset.section;
+    if (collectiveSections.has(sec)) {
+      item.style.display = solo ? 'none' : '';
+    }
+    if (sec === 'Plantilla') {
+      const span = item.querySelector('span');
+      if (span) span.textContent = solo ? 'Individuales' : 'Plantilla';
+    }
+  });
+
+  const squadHeaderTitle = document.querySelector('#squadListView .top-bar-title');
+  if (squadHeaderTitle) {
+    const badge = document.getElementById('squadCountBadge');
+    const titleNode = squadHeaderTitle.firstChild;
+    if (titleNode && titleNode.nodeType === Node.TEXT_NODE) {
+      titleNode.textContent = solo ? 'Carpeta de Jugadores Individuales ' : 'Plantilla del Primer Equipo ';
+    } else if (badge) {
+      squadHeaderTitle.innerHTML = `${solo ? 'Carpeta de Jugadores Individuales' : 'Plantilla del Primer Equipo'} <span id="squadCountBadge" class="title-subcount">${badge.textContent}</span>`;
+    }
+  }
+
+  const nextMatchSubtab = document.getElementById('subtabNextMatch');
+  if (nextMatchSubtab) {
+    nextMatchSubtab.style.display = solo ? 'none' : '';
+    if (solo && nextMatchSubtab.classList.contains('active')) {
+      const firstSub = document.querySelector('.subtab-btn[data-subtab="ficha"]');
+      if (firstSub) firstSub.click();
+    }
+  }
+
+  // Hide group training tab in Entrenamiento when in solo mode
+  const grpTrainTab = document.querySelector('[data-traintab="group"]');
+  if (grpTrainTab) {
+    grpTrainTab.style.display = solo ? 'none' : '';
+    if (solo && typeof activeTrainTab !== 'undefined' && activeTrainTab === 'group') {
+      activeTrainTab = 'individual';
+      document.querySelectorAll('[data-traintab]').forEach(b => b.classList.toggle('active', b.dataset.traintab === 'individual'));
+    }
+  }
+}
+
+function refreshWorkspaceAfterSwitch() {
+  selectedPlayerId = appState.squad[0]?.id || null;
+  selectedMsgId = null;
+  if (typeof selectedTrainPlayerId !== 'undefined') selectedTrainPlayerId = appState.squad[0]?.id || null;
+  if (typeof selectedMedPlayerId !== 'undefined') selectedMedPlayerId = appState.squad[0]?.id || null;
+  if (typeof selectedPlayedMatchId !== 'undefined') selectedPlayedMatchId = appState.playedMatches[0]?.id || null;
+  enforceSingleGoalkeeper();
+  initComposeModal();
+  initTacticsControls();
+  refreshCompetitionPresets();
+  updateUnreadBadge();
+  updateOpponentBanner();
+  updateMedBadge();
+  updateSidebarClubBrandingUi();
+  applyWorkspaceModeUi();
+}
+
+function renderAdminHubView() {
+  const teams = getTeamWorkspaces();
+  const soloWs = getSoloWorkspace();
+  const soloSquad = soloWs?.data?.squad || [];
+  const activeWsId = workspaceStore.activeWorkspaceId;
+
+  const summaryEl = document.getElementById('adminHubSummaryCount');
+  if (summaryEl) {
+    summaryEl.textContent = `${teams.length} ${teams.length === 1 ? 'plantel' : 'planteles'} · ${soloSquad.length} ${soloSquad.length === 1 ? 'jugador individual' : 'jugadores individuales'}`;
+  }
+  const teamsCountEl = document.getElementById('adminTeamsCount');
+  if (teamsCountEl) teamsCountEl.textContent = `${teams.length} ${teams.length === 1 ? 'plantel' : 'planteles'}`;
+
+  const grid = document.getElementById('adminTeamsGrid');
+  if (grid) {
+    if (!teams.length) {
+      grid.innerHTML = `<div class="admin-solo-empty"><div><strong>Aún no hay planteles creados.</strong><div class="hint-text">Crea el primer plantel asignando un Director Técnico.</div></div><button type="button" class="btn btn-primary" onclick="openAdminTeamModal()">+ Crear Primer Plantel</button></div>`;
+    } else {
+      grid.innerHTML = teams.map(ws => {
+        const sqCount = (ws.data?.squad || []).length;
+        const staffCount = (ws.data?.accounts || []).filter(a => a.role !== 'Jugador' && a.active !== false).length;
+        const matchCount = (ws.data?.playedMatches || []).length + (ws.data?.scheduledMatches || []).length;
+        const isCurrent = ws.id === activeWsId;
+        const dtAcc = (ws.data?.accounts || []).find(a => a.role === 'DT');
+        return `
+          <article class="admin-team-card ${isCurrent ? 'is-active' : ''}">
+            <div class="admin-team-top">
+              <div class="admin-team-crest">${renderClubCrestHtml(ws.clubCrest, ws.clubName)}</div>
+              <div class="admin-team-info">
+                <div class="admin-team-name">${escapeHtml(ws.clubName)}</div>
+                <div class="admin-team-dt">DT: <strong>${escapeHtml(dtAcc?.fullName || ws.dtName || 'Sin DT')}</strong></div>
+              </div>
+            </div>
+            <div class="admin-team-stats">
+              <div class="admin-team-stat"><span class="admin-team-stat-label">Jugadores</span><span class="admin-team-stat-val">${sqCount}</span></div>
+              <div class="admin-team-stat"><span class="admin-team-stat-label">Cuerpo Téc.</span><span class="admin-team-stat-val">${staffCount}</span></div>
+              <div class="admin-team-stat"><span class="admin-team-stat-label">Partidos</span><span class="admin-team-stat-val">${matchCount}</span></div>
+            </div>
+            <div class="admin-team-actions">
+              <button type="button" class="btn btn-sm btn-primary" onclick="openWorkspaceFromAdmin('${ws.id}', 'Plantilla')">Entrar al Plantel →</button>
+              <button type="button" class="btn btn-sm" onclick="openAdminTeamModal('${ws.id}')">Editar</button>
+              ${teams.length > 1 ? `<button type="button" class="btn btn-sm btn-danger" onclick="openDeleteTeamModal('${ws.id}')" title="Eliminar plantel">&times;</button>` : ''}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+  }
+
+  const soloBox = document.getElementById('adminSoloFolderBox');
+  if (soloBox) {
+    if (!soloSquad.length) {
+      soloBox.innerHTML = `
+        <div class="admin-solo-empty">
+          <div>
+            <strong>Carpeta de Jugadores Individuales vacía</strong>
+            <div class="hint-text">Agrega futbolistas sin plantel para gestionarlos directamente como su DT (entrenamientos, tests médicos, kinesiología, nutrición y seguimiento).</div>
+          </div>
+          <button type="button" class="btn btn-primary" onclick="openNewSoloPlayerFromAdmin()">+ Agregar Jugador Individual</button>
+        </div>
+      `;
+    } else {
+      soloBox.innerHTML = `
+        <div class="admin-solo-list">
+          ${soloSquad.map(p => {
+            const pos = getPosObj(p.posCode);
+            const indCount = (p.individualTrainings || []).length;
+            return `
+              <div class="admin-solo-card" onclick="openSoloFolderFromAdmin(${p.id})">
+                <img class="admin-solo-avatar" src="${p.photo}" alt="${escapeHtml(p.name)}" />
+                <div class="admin-solo-meta">
+                  <div class="admin-solo-name">#${p.number} ${escapeHtml(p.name)}</div>
+                  <div class="admin-solo-sub">${escapeHtml(pos.label)} · ${escapeHtml(p.clinicalStatus || 'Óptimo')} · ${indCount} ses. ind.</div>
+                </div>
+                <span class="comp-pill">Abrir →</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+  }
+}
+
+function openWorkspaceFromAdmin(wsId, targetSection = 'Plantilla') {
+  const ws = switchActiveWorkspace(wsId);
+  if (!ws) return;
+  refreshWorkspaceAfterSwitch();
+  navigateTo(targetSection);
+  showToast(`Plantel activo: ${ws.clubName}`);
+}
+
+function openSoloFolderFromAdmin(playerId = null) {
+  const ws = switchActiveWorkspace(SOLO_WORKSPACE_ID);
+  if (!ws) return;
+  refreshWorkspaceAfterSwitch();
+  navigateTo('Plantilla');
+  if (playerId !== null && playerId !== undefined) {
+    openPlayerCard(Number(playerId));
+  }
+  showToast('Carpeta de Jugadores Individuales abierta (Admin como DT)');
+}
+
+function openNewSoloPlayerFromAdmin() {
+  switchActiveWorkspace(SOLO_WORKSPACE_ID);
+  refreshWorkspaceAfterSwitch();
+  navigateTo('Plantilla');
+  document.getElementById('btnOpenAddPlayer')?.click();
+}
+
+// ===== MODAL PERSONALIZAR ESCUDO Y NOMBRE (DT / SUPER ADMIN) =====
+let pendingClubBrandingCrest = '';
+function openClubBrandingModal() {
+  if (!canCustomizeClubBranding()) return showToast('Solo el DT del plantel o el Administrador pueden personalizar el equipo');
+  const ws = getActiveWorkspace();
+  if (!ws) return;
+  pendingClubBrandingCrest = ws.clubCrest || '';
+  document.getElementById('cbClubNameInput').value = ws.clubName || '';
+  document.getElementById('cbClubCrestFile').value = '';
+  document.getElementById('cbClubCrestPreview').innerHTML = renderClubCrestHtml(pendingClubBrandingCrest, ws.clubName);
+  openModal('clubBrandingModal');
+}
+
+document.getElementById('btnOpenClubBranding')?.addEventListener('click', openClubBrandingModal);
+document.getElementById('btnOpenAdminHub')?.addEventListener('click', () => navigateTo('AdminHub'));
+document.getElementById('btnAdminSeedDemo')?.addEventListener('click', () => {
+  if (typeof seedDemoChile2015AndSoloPlayers !== 'function') return;
+  seedDemoChile2015AndSoloPlayers(true);
+  saveState();
+  refreshWorkspaceAfterSwitch();
+  renderAdminHubView();
+  showToast('Base de prueba cargada: Selección Chilena 2015 (23 jugadores) + 2 Individuales');
+});
+document.getElementById('btnAdminNewTeam')?.addEventListener('click', () => openAdminTeamModal(''));
+document.getElementById('btnAdminNewSoloPlayer')?.addEventListener('click', openNewSoloPlayerFromAdmin);
+document.getElementById('btnOpenSoloFolder')?.addEventListener('click', () => openSoloFolderFromAdmin(null));
+
+document.getElementById('cbClubNameInput')?.addEventListener('input', e => {
+  if (!pendingClubBrandingCrest) {
+    document.getElementById('cbClubCrestPreview').innerHTML = renderClubCrestHtml('', e.target.value);
+  }
+});
+document.getElementById('cbClubCrestFile')?.addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  compressCrestFileToDataUrl(file, dataUrl => {
+    if (!dataUrl) return showToast('No se pudo procesar la imagen del escudo (usa PNG/JPG/WEBP)');
+    pendingClubBrandingCrest = dataUrl;
+    document.getElementById('cbClubCrestPreview').innerHTML = renderClubCrestHtml(pendingClubBrandingCrest, document.getElementById('cbClubNameInput').value);
+  });
+});
+document.getElementById('btnClearClubCrest')?.addEventListener('click', () => {
+  pendingClubBrandingCrest = '';
+  document.getElementById('cbClubCrestFile').value = '';
+  document.getElementById('cbClubCrestPreview').innerHTML = renderClubCrestHtml('', document.getElementById('cbClubNameInput').value);
+});
+document.getElementById('btnSaveClubBranding')?.addEventListener('click', () => {
+  if (!canCustomizeClubBranding()) return;
+  const ws = getActiveWorkspace();
+  const name = document.getElementById('cbClubNameInput').value.trim();
+  if (!name) return showToast('Ingresa el nombre del equipo');
+  updateWorkspaceBranding(ws.id, { clubName: name, clubCrest: pendingClubBrandingCrest });
+  saveState();
+  updateSidebarClubBrandingUi();
+  if (document.getElementById('viewAdminHub')?.classList.contains('active-flex')) renderAdminHubView();
+  closeModal('clubBrandingModal');
+  showToast(`Equipo personalizado: ${name}`);
+});
+
+// ===== MODAL CREAR / EDITAR PLANTEL (SUPER ADMIN) =====
+let pendingAdminTeamCrest = '';
+function openAdminTeamModal(editWsId = '') {
+  if (!isSuperAdminSession()) return showToast('Solo el Administrador Global puede gestionar planteles');
+  const errEl = document.getElementById('atErrorMsg');
+  if (errEl) errEl.style.display = 'none';
+  document.getElementById('atEditWorkspaceId').value = editWsId || '';
+  document.getElementById('atCrestFile').value = '';
+
+  if (editWsId && workspaceStore.workspaces[editWsId]) {
+    const ws = workspaceStore.workspaces[editWsId];
+    const dtAcc = (ws.data?.accounts || []).find(a => a.role === 'DT');
+    pendingAdminTeamCrest = ws.clubCrest || '';
+    document.getElementById('atModalTitle').textContent = 'Editar Plantel y DT';
+    document.getElementById('atClubNameInput').value = ws.clubName || '';
+    document.getElementById('atDtNameInput').value = dtAcc?.fullName || ws.dtName || '';
+    document.getElementById('atDtPassInput').value = dtAcc?.password || '1902';
+    document.getElementById('atCrestPreview').innerHTML = renderClubCrestHtml(pendingAdminTeamCrest, ws.clubName);
+  } else {
+    pendingAdminTeamCrest = '';
+    document.getElementById('atModalTitle').textContent = 'Crear Nuevo Plantel';
+    document.getElementById('atClubNameInput').value = '';
+    document.getElementById('atDtNameInput').value = '';
+    document.getElementById('atDtPassInput').value = '';
+    document.getElementById('atCrestPreview').innerHTML = renderClubCrestHtml('', 'FC');
+  }
+  openModal('adminTeamModal');
+}
+
+document.getElementById('atClubNameInput')?.addEventListener('input', e => {
+  if (!pendingAdminTeamCrest) {
+    document.getElementById('atCrestPreview').innerHTML = renderClubCrestHtml('', e.target.value || 'FC');
+  }
+});
+document.getElementById('atCrestFile')?.addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  compressCrestFileToDataUrl(file, dataUrl => {
+    if (!dataUrl) return showToast('No se pudo procesar el escudo');
+    pendingAdminTeamCrest = dataUrl;
+    document.getElementById('atCrestPreview').innerHTML = renderClubCrestHtml(pendingAdminTeamCrest, document.getElementById('atClubNameInput').value);
+  });
+});
+document.getElementById('btnClearAdminTeamCrest')?.addEventListener('click', () => {
+  pendingAdminTeamCrest = '';
+  document.getElementById('atCrestFile').value = '';
+  document.getElementById('atCrestPreview').innerHTML = renderClubCrestHtml('', document.getElementById('atClubNameInput').value || 'FC');
+});
+document.getElementById('btnSaveAdminTeam')?.addEventListener('click', () => {
+  if (!isSuperAdminSession()) return;
+  const editId = document.getElementById('atEditWorkspaceId').value.trim();
+  const clubName = document.getElementById('atClubNameInput').value.trim();
+  const dtFullName = document.getElementById('atDtNameInput').value.trim();
+  const dtPassword = document.getElementById('atDtPassInput').value.trim();
+  const errEl = document.getElementById('atErrorMsg');
+  if (!clubName || !dtFullName || !dtPassword) {
+    errEl.textContent = 'Completa el nombre del plantel, nombre del DT y contraseña.';
+    errEl.style.display = 'block';
+    return;
+  }
+  if (editId && workspaceStore.workspaces[editId]) {
+    updateWorkspaceBranding(editId, { clubName, clubCrest: pendingAdminTeamCrest });
+    updateTeamWorkspaceDt(editId, { dtFullName, dtPassword });
+    saveState();
+    updateSidebarClubBrandingUi();
+    renderAdminHubView();
+    closeModal('adminTeamModal');
+    showToast(`Plantel "${clubName}" actualizado`);
+  } else {
+    const res = createTeamWorkspace({ clubName, clubCrest: pendingAdminTeamCrest, dtFullName, dtPassword });
+    if (!res.ok) {
+      errEl.textContent = res.error || 'No se pudo crear el plantel.';
+      errEl.style.display = 'block';
+      return;
+    }
+    saveState();
+    renderAdminHubView();
+    closeModal('adminTeamModal');
+    showToast(`Plantel "${clubName}" creado (DT: ${dtFullName})`);
+  }
+});
+
+let pendingDeleteTeamId = '';
+function openDeleteTeamModal(wsId) {
+  if (!isSuperAdminSession()) return;
+  const ws = workspaceStore.workspaces[wsId];
+  if (!ws || ws.mode !== 'team') return;
+  pendingDeleteTeamId = wsId;
+  document.getElementById('adtConfirmText').textContent = `¿Seguro que deseas eliminar el plantel "${ws.clubName}" y todos sus jugadores, entrenamientos y registros locales? Esta acción no se puede deshacer.`;
+  openModal('adminDeleteTeamModal');
+}
+document.getElementById('btnConfirmDeleteTeam')?.addEventListener('click', () => {
+  if (!pendingDeleteTeamId || !isSuperAdminSession()) return;
+  const ws = workspaceStore.workspaces[pendingDeleteTeamId];
+  const label = ws?.clubName || 'Plantel';
+  deleteTeamWorkspace(pendingDeleteTeamId);
+  pendingDeleteTeamId = '';
+  refreshWorkspaceAfterSwitch();
+  saveState();
+  renderAdminHubView();
+  closeModal('adminDeleteTeamModal');
+  showToast(`Plantel "${label}" eliminado`);
+});
+
+// ===== REPORTE IMPRIMIBLE DEL JUGADOR CON ESCUDO Y NOMBRE DEL EQUIPO =====
+function printActivePlayerReport() {
+  const p = appState.squad.find(x => x.id === selectedPlayerId) || getLoggedPlayer();
+  if (!p) return showToast('Selecciona un jugador para generar su reporte');
+  ensurePlayerMedicalData(p);
+  const ws = getActiveWorkspace();
+  const isSolo = ws?.mode === 'solo';
+  const clubTitle = isSolo ? 'Fútbol in · Seguimiento Individual' : (ws?.clubName || 'Plantel Principal');
+  const clubSub = isSolo ? 'Dirección Técnica Individual (Administrador)' : `Dirección Técnica · DT ${ws?.dtName || ''}`.trim();
+  const crestHtml = isSolo ? buildClubCrestPlaceholderSvg('IN') : renderClubCrestHtml(ws?.clubCrest || '', ws?.clubName || 'FI');
+  const pos = getPosObj(p.posCode);
+  const lastHooper = (p.medicalAssessments?.hooper || []).slice(-1)[0];
+  const lastTqr = (p.medicalAssessments?.tqr || []).slice(-1)[0];
+  const lastSrpe = (p.medicalAssessments?.srpe || []).slice(-1)[0];
+  const lastTest = (p.physicalTests || [])[0];
+  const recentInd = (p.individualTrainings || []).slice(0, 6);
+
+  const host = document.getElementById('printableReportHost');
+  if (!host) return;
+  host.innerHTML = `
+    <div class="pr-header">
+      <div class="pr-club-wrap">
+        <div class="pr-club-crest">${crestHtml}</div>
+        <div>
+          <h1 class="pr-club-name">${escapeHtml(clubTitle)}</h1>
+          <div class="pr-club-sub">${escapeHtml(clubSub)}</div>
+        </div>
+      </div>
+      <div class="pr-meta-right">
+        <div><strong>Ficha Individual de Rendimiento</strong></div>
+        <div>Emitido: ${TODAY}</div>
+      </div>
+    </div>
+
+    <div class="pr-player-band">
+      <div>
+        <div style="font-size:18px; font-weight:800;">#${p.number} ${escapeHtml(p.name)}</div>
+        <div style="font-size:12px; color:#475569; margin-top:2px;">${escapeHtml(pos.label)} · ${p.age} años · ${p.height} cm / ${p.weight} kg · Pie ${escapeHtml(p.foot)}</div>
+      </div>
+      <div style="text-align:right; font-size:12px;">
+        <div><strong>Estado Clínico:</strong> ${escapeHtml(p.clinicalStatus || 'Óptimo')}</div>
+        <div><strong>Disponibilidad:</strong> ${escapeHtml(p.availability?.status || 'Disponible')}</div>
+      </div>
+    </div>
+
+    <div class="pr-grid">
+      <div class="pr-metric"><div class="pr-metric-label">Hooper (Último)</div><div class="pr-metric-val">${lastHooper ? `${lastHooper.total} pts` : 'Sin dato'}</div></div>
+      <div class="pr-metric"><div class="pr-metric-label">TQR Recuperación</div><div class="pr-metric-val">${lastTqr ? `${lastTqr.score}/20` : 'Sin dato'}</div></div>
+      <div class="pr-metric"><div class="pr-metric-label">s-RPE Carga</div><div class="pr-metric-val">${lastSrpe ? `${lastSrpe.ua} UA` : 'Sin dato'}</div></div>
+      <div class="pr-metric"><div class="pr-metric-label">Carga Semanal</div><div class="pr-metric-val">${escapeHtml(p.trainingProfile?.workload || 'Media')}</div></div>
+    </div>
+
+    <div class="pr-section-title">Última Batería Física y Roles</div>
+    <table class="pr-table">
+      <thead><tr><th>Rol con Balón (CP)</th><th>Rol sin Balón (SP)</th><th>Última Evaluación Física</th><th>Objetivo Actual</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>${escapeHtml(p.roleCP || '-')}</td>
+          <td>${escapeHtml(p.roleSP || '-')}</td>
+          <td>${lastTest ? `${lastTest.date} · CMJ ${lastTest.cmj ?? '-'}cm · 30m ${lastTest.s30m ?? '-'}s` : 'Sin evaluaciones registradas'}</td>
+          <td>${escapeHtml(p.trainingProfile?.objective || '-')}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="pr-section-title">Sesiones Individuales Recientes</div>
+    <table class="pr-table">
+      <thead><tr><th>Fecha</th><th>Turno</th><th>Sesión</th><th>Carga</th><th>Estado</th></tr></thead>
+      <tbody>
+        ${recentInd.length
+          ? recentInd.map(s => `<tr><td>${escapeHtml(s.date)}</td><td>${escapeHtml(s.turn || '-')}</td><td>${escapeHtml(s.title)}</td><td>${escapeHtml(s.load || '-')}</td><td>${s.completed ? 'Completado' : 'Pendiente'}</td></tr>`).join('')
+          : '<tr><td colspan="5">Sin sesiones individuales registradas.</td></tr>'}
+      </tbody>
+    </table>
+
+    <div class="pr-footer">
+      <span>${escapeHtml(clubTitle)} · Plataforma Fútbol in</span>
+      <span>Franco R. López · Kinesiólogo</span>
+    </div>
+  `;
+  window.print();
+}
+document.getElementById('btnPrintPlayerReport')?.addEventListener('click', printActivePlayerReport);
+
+// Bridge helper for parent React studio to sync active workspace selection
+window.fiSwitchWorkspaceExternal = function (workspaceId) {
+  if (!workspaceId || !workspaceStore.workspaces[workspaceId]) return false;
+  if (workspaceStore.activeWorkspaceId !== workspaceId) {
+    switchActiveWorkspace(workspaceId);
+    refreshWorkspaceAfterSwitch();
+  }
+  return true;
+};
+
 // ===== SISTEMA DE ACCESO PRIVADO, CUENTAS Y CLAVES (FONDO 100% OCULTO AL CERRAR SESIÓN) =====
+function openLoginModal() {
+  const ov = document.getElementById('loginModalOverlay');
+  if (!ov) return;
+  ov.classList.add('open');
+  const inp = document.getElementById('loginFullName');
+  if (inp) setTimeout(() => inp.focus(), 60);
+}
+function closeLoginModal() {
+  const ov = document.getElementById('loginModalOverlay');
+  if (ov) ov.classList.remove('open');
+}
+window.openLoginModal = openLoginModal;
+window.closeLoginModal = closeLoginModal;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeLoginModal();
+});
+
 function updateAuthUi() {
   const user = getActiveUser(), loginEl = document.getElementById('loginScreen');
   if (!user) {
@@ -5045,14 +6847,20 @@ function updateAuthUi() {
     applyReadOnlyUiState();
     return;
   }
+  closeLoginModal();
   document.body.classList.remove('is-logged-out');
   loginEl.classList.remove('open');
   document.getElementById('activeUserName').textContent = user.fullName;
-  document.getElementById('activeUserRoleBadge').textContent = user.role;
+  document.getElementById('activeUserRoleBadge').textContent = ROLE_PERMISSIONS[user.role]?.label || user.role;
   const isPl = isPlayerUser();
   document.getElementById('activeUserReadOnlyTag').style.display = (isReadOnlyUser() && !isPl) ? 'inline-block' : 'none';
   document.getElementById('btnOpenAccountsMgr').style.display = canManageAccounts() ? 'inline-flex' : 'none';
-  document.getElementById('sidebarSubRoleTitle').textContent = isPl ? 'Portal del Jugador' : 'Dirección Técnica';
+  document.getElementById('sidebarSubRoleTitle').textContent = isPl
+    ? 'Portal del Jugador'
+    : (isSuperAdminSession() ? 'Admin Global · DT' : 'Dirección Técnica');
+
+  updateSidebarClubBrandingUi();
+  applyWorkspaceModeUi();
 
   const psBox = document.getElementById('playerSidebarBox');
   if (isPl) {
@@ -5072,33 +6880,68 @@ function normalizeLoginName(str) {
     .toLowerCase();
 }
 document.getElementById('loginForm').addEventListener('submit', e => {
-  e.preventDefault(); const fullName = document.getElementById('loginFullName').value.trim(), password = document.getElementById('loginPassword').value, errEl = document.getElementById('loginErrorMsg'), normInput = normalizeLoginName(fullName), acc = (appState.accounts || []).find(a => normalizeLoginName(a.fullName) === normInput);
-  if (!acc) { errEl.textContent = 'Nombre y apellido no registrados.'; errEl.style.display = 'block'; return; }
-  if (acc.active === false) { errEl.textContent = 'Cuenta deshabilitada por el Director Técnico.'; errEl.style.display = 'block'; return; }
-  if (acc.password !== password) { errEl.textContent = 'Contraseña incorrecta.'; errEl.style.display = 'block'; return; }
-  errEl.style.display = 'none'; document.getElementById('loginFullName').value = ''; document.getElementById('loginPassword').value = ''; sessionStorage.setItem(SESSION_USER_KEY, acc.id); updateAuthUi();
-  if (!isPlayerUser()) { const activeNav = document.querySelector('.fm-nav-item.active')?.dataset.section || 'Mensajes'; navigateTo(activeNav); }
-  showToast(`Bienvenido, ${acc.fullName} (${acc.role})`);
+  e.preventDefault();
+  const fullName = document.getElementById('loginFullName').value.trim();
+  const password = document.getElementById('loginPassword').value;
+  const errEl = document.getElementById('loginErrorMsg');
+  const auth = authenticateAcrossWorkspaces(fullName, password);
+  if (!auth.ok) {
+    errEl.textContent = auth.error || 'Credenciales inválidas.';
+    errEl.style.display = 'block';
+    return;
+  }
+  errEl.style.display = 'none';
+  document.getElementById('loginFullName').value = '';
+  document.getElementById('loginPassword').value = '';
+
+  if (auth.kind === 'superadmin') {
+    sessionStorage.setItem(SESSION_SUPERADMIN_KEY, '1');
+    sessionStorage.removeItem(SESSION_USER_KEY);
+    refreshWorkspaceAfterSwitch();
+    updateAuthUi();
+    navigateTo('AdminHub');
+    showToast(`Bienvenido, ${auth.account.fullName} (Administrador Global)`);
+    return;
+  }
+
+  sessionStorage.removeItem(SESSION_SUPERADMIN_KEY);
+  switchActiveWorkspace(auth.workspaceId);
+  sessionStorage.setItem(SESSION_USER_KEY, auth.account.id);
+  refreshWorkspaceAfterSwitch();
+  updateAuthUi();
+  if (!isPlayerUser()) {
+    const startSec = isSoloWorkspace() ? 'Plantilla' : 'Mensajes';
+    navigateTo(startSec);
+  }
+  const ws = getActiveWorkspace();
+  showToast(`Bienvenido, ${auth.account.fullName} · ${ws?.clubName || ''}`);
 });
-document.getElementById('btnLogoutUser').addEventListener('click', () => { sessionStorage.removeItem(SESSION_USER_KEY); document.getElementById('loginFullName').value = ''; document.getElementById('loginPassword').value = ''; document.getElementById('loginErrorMsg').style.display = 'none'; updateAuthUi(); });
+document.getElementById('btnLogoutUser').addEventListener('click', () => {
+  sessionStorage.removeItem(SESSION_USER_KEY);
+  sessionStorage.removeItem(SESSION_SUPERADMIN_KEY);
+  document.getElementById('loginFullName').value = '';
+  document.getElementById('loginPassword').value = '';
+  document.getElementById('loginErrorMsg').style.display = 'none';
+  updateAuthUi();
+});
 
 function syncNewAccountPlayerPicker() { const role = document.getElementById('acNewRole').value, wrap = document.getElementById('acNewPlayerWrap'); wrap.style.display = role === 'Jugador' ? 'block' : 'none'; if (role === 'Jugador') { const pSel = document.getElementById('acNewPlayerId'); pSel.innerHTML = appState.squad.map(p => `<option value="${p.id}">#${p.number} ${escapeHtml(p.name)}</option>`).join(''); const chosen = appState.squad.find(x => x.id === Number(pSel.value)); if (chosen) document.getElementById('acNewName').value = chosen.name; } }
 document.getElementById('acNewRole').addEventListener('change', syncNewAccountPlayerPicker);
 document.getElementById('acNewPlayerId').addEventListener('change', () => { const chosen = appState.squad.find(x => x.id === Number(document.getElementById('acNewPlayerId').value)); if (chosen) document.getElementById('acNewName').value = chosen.name; });
 
 function renderAccountsManagerTable() {
-  const tbody = document.getElementById('acAccountsTableBody'), activeUser = getActiveUser(), nonAdminRoles = Object.keys(ROLE_PERMISSIONS).filter(r => r !== 'DT');
+  const tbody = document.getElementById('acAccountsTableBody'), activeUser = getActiveUser(), nonAdminRoles = Object.keys(ROLE_PERMISSIONS).filter(r => r !== 'DT' && r !== 'SuperAdmin');
   tbody.innerHTML = (appState.accounts || []).map(acc => {
-    const isAdminDT = acc.role === 'DT', isSelf = activeUser && acc.id === activeUser.id, isPl = acc.role === 'Jugador', isRo = ROLE_PERMISSIONS[acc.role]?.readOnly, permBadge = isAdminDT ? `<span class="avail-pill avail-ok">Admin Único</span>` : isPl ? `<span class="comp-pill">Portal Jugador</span>` : isRo ? `<span class="avail-pill avail-warn">Solo Ver</span>` : `<span class="avail-pill avail-ok">Edición</span>`;
+    const isAdminDT = acc.role === 'DT', isSelf = activeUser && acc.id === activeUser.id, isPl = acc.role === 'Jugador', isRo = ROLE_PERMISSIONS[acc.role]?.readOnly, permBadge = isAdminDT ? `<span class="avail-pill avail-ok">Admin Plantel</span>` : isPl ? `<span class="comp-pill">Portal Jugador</span>` : isRo ? `<span class="avail-pill avail-warn">Solo Ver</span>` : `<span class="avail-pill avail-ok">Edición</span>`;
     return `<tr><td style="text-align:center;"><input type="checkbox" ${acc.active !== false ? 'checked' : ''} ${(isAdminDT || isSelf) ? 'disabled title="El administrador DT siempre tiene acceso"' : ''} onchange="toggleAccountAccess('${acc.id}', this.checked)" /></td><td><input type="text" class="input-control" style="padding:4px 7px; font-size:12.5px;" value="${escapeHtml(acc.fullName)}" onchange="updateAccountField('${acc.id}', 'fullName', this.value)" /></td><td>${isAdminDT ? `<span class="comp-pill text-navy">DT (Administrador)</span>` : `<select class="input-control" style="padding:4px 7px; font-size:12.5px;" onchange="updateAccountField('${acc.id}', 'role', this.value)">${nonAdminRoles.map(r => `<option value="${r}" ${acc.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`}</td><td>${permBadge}</td><td><input type="text" class="input-control mono" style="padding:4px 7px; font-size:12.5px; width:120px;" value="${escapeHtml(acc.password)}" onchange="updateAccountField('${acc.id}', 'password', this.value)" /></td><td>${(isAdminDT || isSelf) ? `<span class="hint-text">Único</span>` : `<button type="button" class="btn btn-icon-del" onclick="deleteAccount('${acc.id}')">&times;</button>`}</td></tr>`;
   }).join('');
 }
 function toggleAccountAccess(accId, enabled) { if (!canManageAccounts()) return; const acc = (appState.accounts || []).find(a => a.id === accId); if (!acc || acc.role === 'DT') return; acc.active = enabled; saveState(); showToast(`Acceso de ${acc.fullName}: ${enabled ? 'Habilitado' : 'Deshabilitado'}`); }
-function updateAccountField(accId, field, value) { if (!canManageAccounts()) return; const acc = (appState.accounts || []).find(a => a.id === accId); if (!acc) return; if (field === 'role' && (acc.role === 'DT' || value === 'DT')) { renderAccountsManagerTable(); return showToast('Solo puede existir 1 Administrador DT'); } const val = String(value || '').trim(); if (!val) { renderAccountsManagerTable(); return showToast('El campo no puede estar vacío'); } acc[field] = val; saveState(); renderAccountsManagerTable(); updateAuthUi(); showToast('Cuenta / clave actualizada por el DT'); }
+function updateAccountField(accId, field, value) { if (!canManageAccounts()) return; const acc = (appState.accounts || []).find(a => a.id === accId); if (!acc) return; if (field === 'role' && (acc.role === 'DT' || value === 'DT')) { renderAccountsManagerTable(); return showToast('Solo puede existir 1 Administrador DT por plantel'); } const val = String(value || '').trim(); if (!val) { renderAccountsManagerTable(); return showToast('El campo no puede estar vacío'); } acc[field] = val; saveState(); renderAccountsManagerTable(); updateSidebarClubBrandingUi(); updateAuthUi(); showToast('Cuenta / clave actualizada'); }
 function deleteAccount(accId) { if (!canManageAccounts()) return; const acc = (appState.accounts || []).find(a => a.id === accId); if (!acc || acc.role === 'DT') return showToast('No se puede eliminar al Administrador DT'); appState.accounts = (appState.accounts || []).filter(a => a.id !== accId); saveState(); initComposeModal(); renderAccountsManagerTable(); showToast('Cuenta eliminada'); }
-document.getElementById('btnOpenAccountsMgr').addEventListener('click', () => { if (!canManageAccounts()) return showToast('Solo el 1 Administrador (DT) puede gestionar cuentas y claves'); syncNewAccountPlayerPicker(); renderAccountsManagerTable(); openModal('accountsManagerModal'); });
+document.getElementById('btnOpenAccountsMgr').addEventListener('click', () => { if (!canManageAccounts()) return showToast('Solo el DT o Administrador puede gestionar cuentas y claves'); syncNewAccountPlayerPicker(); renderAccountsManagerTable(); openModal('accountsManagerModal'); });
 document.getElementById('btnSyncSquadAccounts').addEventListener('click', () => { if (!canManageAccounts()) return; let added = 0; appState.squad.forEach(p => { const exists = (appState.accounts || []).some(a => a.role === 'Jugador' && (Number(a.playerId) === p.id || a.fullName.toLowerCase() === p.name.toLowerCase())); if (!exists) { appState.accounts.push({ id: 'acc_p' + p.id, fullName: p.name, role: 'Jugador', playerId: p.id, password: '1902', active: true }); added++; } }); saveState(); initComposeModal(); renderAccountsManagerTable(); showToast(added ? `${added} cuentas de jugadores creadas (clave inicial: 1902)` : 'Todos los jugadores ya tienen cuenta'); });
-document.getElementById('btnCreateAccount').addEventListener('click', () => { if (!canManageAccounts()) return; const role = document.getElementById('acNewRole').value; if (role === 'DT') return showToast('Solo puede existir 1 Administrador DT'); const fullName = document.getElementById('acNewName').value.trim(), password = document.getElementById('acNewPass').value.trim(), playerId = role === 'Jugador' ? Number(document.getElementById('acNewPlayerId').value) : null; if (!fullName || !password) return showToast('Ingresa nombre, apellido y contraseña'); if ((appState.accounts || []).some(a => normalizeLoginName(a.fullName) === normalizeLoginName(fullName))) return showToast('Ya existe una cuenta con ese nombre y apellido'); appState.accounts.push({ id: 'acc_' + Date.now(), fullName, role, playerId, password, active: true }); document.getElementById('acNewName').value = ''; saveState(); initComposeModal(); renderAccountsManagerTable(); showToast(`Cuenta creada: ${fullName} (${role})`); });
+document.getElementById('btnCreateAccount').addEventListener('click', () => { if (!canManageAccounts()) return; const role = document.getElementById('acNewRole').value; if (role === 'DT' || role === 'SuperAdmin') return showToast('Solo puede existir 1 DT por plantel'); const fullName = document.getElementById('acNewName').value.trim(), password = document.getElementById('acNewPass').value.trim(), playerId = role === 'Jugador' ? Number(document.getElementById('acNewPlayerId').value) : null; if (!fullName || !password) return showToast('Ingresa nombre, apellido y contraseña'); if ((appState.accounts || []).some(a => normalizeLoginName(a.fullName) === normalizeLoginName(fullName))) return showToast('Ya existe una cuenta con ese nombre y apellido'); appState.accounts.push({ id: 'acc_' + Date.now(), fullName, role, playerId, password, active: true }); document.getElementById('acNewName').value = ''; saveState(); initComposeModal(); renderAccountsManagerTable(); showToast(`Cuenta creada: ${fullName} (${role})`); });
 
 // ===== NAVEGACIÓN PRINCIPAL =====
 function navigateTo(section) {
@@ -5112,7 +6955,16 @@ function navigateTo(section) {
     return;
   }
 
+  if (section === 'AdminHub' && !isSuperAdminSession()) {
+    section = 'Mensajes';
+  }
+  if (isSoloWorkspace() && ['Táctica', 'Partido', 'Competiciones'].includes(section)) {
+    section = 'Plantilla';
+  }
+
   document.querySelectorAll('.fm-nav-item').forEach(i => i.classList.toggle('active', i.dataset.section === section));
+  const adminHubEl = document.getElementById('viewAdminHub');
+  if (adminHubEl) adminHubEl.classList.toggle('active-flex', section === 'AdminHub');
   document.getElementById('viewMensajes').classList.toggle('active-flex', section === 'Mensajes');
   document.getElementById('viewPlantilla').classList.toggle('active-flex', section === 'Plantilla');
   document.getElementById('viewTactica').classList.toggle('active-flex', section === 'Táctica');
@@ -5122,9 +6974,10 @@ function navigateTo(section) {
   document.getElementById('viewAreaMedica').classList.toggle('active-flex', section === 'Área Médica');
   document.getElementById('viewCompeticiones').classList.toggle('active-flex', section === 'Competiciones');
 
-  const isOther = !['Mensajes', 'Plantilla', 'Táctica', 'Partido', 'Calendario', 'Entrenamiento', 'Área Médica', 'Competiciones'].includes(section);
+  const isOther = !['AdminHub', 'Mensajes', 'Plantilla', 'Táctica', 'Partido', 'Calendario', 'Entrenamiento', 'Área Médica', 'Competiciones'].includes(section);
   document.getElementById('viewPlaceholder').classList.toggle('active', isOther);
   if (isOther) { document.getElementById('placeholderTitle').textContent = section; document.getElementById('placeholderDesc').textContent = `Sección "${section}" lista para construir en el siguiente paso.`; }
+  if (section === 'AdminHub') renderAdminHubView();
   if (section === 'Mensajes') { updateOpponentBanner(); updateUnreadBadge(); renderMessageList(); renderReader(); }
   if (section === 'Plantilla') { document.getElementById('playerCardView').style.display = 'none'; document.getElementById('squadListView').style.display = 'flex'; renderSquadTable(); }
   if (section === 'Táctica') renderTacticsView();
@@ -5147,8 +7000,13 @@ refreshCompetitionPresets();
 updateUnreadBadge();
 updateOpponentBanner();
 updateMedBadge();
+updateSidebarClubBrandingUi();
+applyWorkspaceModeUi();
 renderMessageList();
 renderReader();
 renderSquadTable();
 renderTacticsView();
 updateAuthUi();
+if (isSuperAdminSession()) {
+  navigateTo('AdminHub');
+}

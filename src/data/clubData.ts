@@ -1,10 +1,24 @@
 export const STORAGE_KEY = 'futbol_in_mobile_player_v2_clean';
+export const MULTI_STORAGE_KEY = 'fm24_multi_workspaces_v1';
+export const DEFAULT_CLUB_ID = 'mi-club-fc';
+export const SOLO_WORKSPACE_ID = 'solo-players';
 export const LEGACY_STORAGE_KEYS = [
   'fm24_coach_suite_v6',
   'futbol_in_mobile_player_v1',
   'futbol_in_mobile_v1',
 ];
 export const TODAY = '2026-12-09';
+
+export type WorkspaceMode = 'team' | 'solo';
+
+export interface WorkspaceSummary {
+  id: string;
+  mode: WorkspaceMode;
+  clubName: string;
+  clubCrest: string;
+  dtName: string;
+  squadCount: number;
+}
 
 export type PlayerTabKey =
   | 'overview'
@@ -58,6 +72,82 @@ export interface TrainingSession {
   media?: { type: string; url: string; label: string; fileName: string };
   activities: TrainingActivity[];
   notes: string;
+  completed?: boolean;
+  completedAt?: string;
+  playerGrades?: Record<string, number>;
+  completedBy?: Record<string, string>;
+}
+
+export interface GroupTrainingGradeSummary {
+  avg: number | null;
+  avgText: string;
+  count: number;
+  label: string;
+  tone: 'great' | 'good' | 'warn' | 'alert' | 'empty';
+  entries: Array<{
+    sessionId: string;
+    date: string;
+    title: string;
+    turn: string;
+    grade: number;
+  }>;
+}
+
+export function getPlayerGradeInGroupSession(
+  session: TrainingSession,
+  playerId: number
+): number | null {
+  const grades = session.playerGrades;
+  if (!grades || typeof grades !== 'object') return null;
+  const raw = grades[String(playerId)];
+  if (raw === undefined || raw === null || (raw as unknown) === '') return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n > 7) return null;
+  return Math.round(n * 10) / 10;
+}
+
+export function computePlayerGroupTrainingGrade(
+  playerId: number,
+  groupTrainings: TrainingSession[]
+): GroupTrainingGradeSummary {
+  const entries: GroupTrainingGradeSummary['entries'] = [];
+  (groupTrainings || []).forEach((s) => {
+    const g = getPlayerGradeInGroupSession(s, playerId);
+    if (g !== null) {
+      entries.push({
+        sessionId: s.id,
+        date: s.date,
+        title: s.title,
+        turn: s.turn,
+        grade: g,
+      });
+    }
+  });
+  entries.sort((a, b) => b.date.localeCompare(a.date));
+  if (entries.length === 0) {
+    return {
+      avg: null,
+      avgText: '—',
+      count: 0,
+      label: 'Sin notas',
+      tone: 'empty',
+      entries: [],
+    };
+  }
+  const avg =
+    Math.round((entries.reduce((acc, e) => acc + e.grade, 0) / entries.length) * 10) / 10;
+  const tone: GroupTrainingGradeSummary['tone'] =
+    avg >= 6.0 ? 'great' : avg >= 5.0 ? 'good' : avg >= 4.0 ? 'warn' : 'alert';
+  const label =
+    avg >= 6.0 ? 'Sobresaliente' : avg >= 5.0 ? 'Bueno' : avg >= 4.0 ? 'Regular' : 'A mejorar';
+  return {
+    avg,
+    avgText: avg.toFixed(1),
+    count: entries.length,
+    label,
+    tone,
+    entries,
+  };
 }
 
 export interface KinesioSession {
@@ -73,6 +163,9 @@ export interface KinesioSession {
   media?: { type: string; url: string; label: string; fileName: string };
   activities: TrainingActivity[];
   notes: string;
+  completed?: boolean;
+  completedAt?: string;
+  completedBy?: Record<string, string>;
 }
 
 export function sanitizeVideoUrl(raw?: string): string {
@@ -89,16 +182,41 @@ export function sanitizeVideoUrl(raw?: string): string {
   }
 }
 
+export function extractYouTubeVideoId(urlStr: string): string | null {
+  try {
+    const u = new URL(urlStr);
+    const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.split('/').filter(Boolean)[0] || '';
+      return /^[A-Za-z0-9_-]{6,15}$/.test(id) ? id : null;
+    }
+    if (host.endsWith('youtube.com') || host.endsWith('youtube-nocookie.com')) {
+      const vParam = u.searchParams.get('v');
+      if (vParam && /^[A-Za-z0-9_-]{6,15}$/.test(vParam)) return vParam;
+      const pathMatch = u.pathname.match(/^\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{6,15})/i);
+      if (pathMatch) return pathMatch[1];
+    }
+  } catch {
+    // fallback to regex below
+  }
+  const fallback = urlStr.match(
+    /(?:youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,15})/i
+  );
+  return fallback ? fallback[1] : null;
+}
+
 export function getVideoEmbedInfo(
   raw?: string
 ): { kind: 'iframe' | 'video' | 'link'; src: string; original: string } | null {
   const clean = sanitizeVideoUrl(raw);
   if (!clean) return null;
-  const ytMatch = clean.match(
-    /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,15})/i
-  );
-  if (ytMatch) {
-    return { kind: 'iframe', src: `https://www.youtube.com/embed/${ytMatch[1]}`, original: clean };
+  const ytId = extractYouTubeVideoId(clean);
+  if (ytId) {
+    return {
+      kind: 'iframe',
+      src: `https://www.youtube.com/embed/${ytId}?rel=0&playsinline=1`,
+      original: clean,
+    };
   }
   const vmMatch = clean.match(/vimeo\.com\/(?:video\/)?(\d{5,12})/i);
   if (vmMatch) {
@@ -346,6 +464,8 @@ export interface MatchLogEntry {
 
 export interface Player {
   id: number;
+  clubId?: string;
+  playerMode?: WorkspaceMode;
   name: string;
   number: number;
   accessCode: string;
@@ -360,6 +480,7 @@ export interface Player {
   foot: string;
   phone: string;
   personality: string;
+  photo?: string;
   availability: {
     status: 'Disponible' | 'No disponible';
     reason: string;
@@ -695,10 +816,24 @@ export interface PlayedMatchRef {
   rival: string;
 }
 
+export interface StaffAccount {
+  id: string;
+  clubId?: string;
+  fullName: string;
+  role: string;
+  password: string;
+  active: boolean;
+}
+
 export interface ClubState {
+  clubId?: string;
+  workspaceMode?: WorkspaceMode;
+  clubName?: string;
+  clubCrest?: string;
   squad: Player[];
   messages: ClubMessage[];
   staffContacts: StaffContact[];
+  staffAccounts?: StaffAccount[];
   tactics: {
     style: string;
     mentality: string;
@@ -1199,6 +1334,323 @@ export function hasPlayerAnsweredTestOnDate(
   return Boolean(player.medicalAssessments[instKey]?.some((item) => item.date === isoDate));
 }
 
+export function getPlayerTestEntryOnDate(
+  player: Player,
+  instKey: MedicalInstrumentKey,
+  isoDate: string
+): HooperEntry | TqrEntry | SrpeEntry | RestqEntry | null {
+  const list = player.medicalAssessments[instKey];
+  if (!Array.isArray(list)) return null;
+  return list.find((item) => item.date === isoDate) || null;
+}
+
+export function isGroupSessionCompletedByPlayer(
+  session: TrainingSession,
+  playerId: number
+): boolean {
+  return Boolean(session.completedBy?.[String(playerId)]);
+}
+
+export function getGroupSessionCompletedAt(
+  session: TrainingSession,
+  playerId: number
+): string {
+  return session.completedBy?.[String(playerId)] || '';
+}
+
+export function isKinesioSessionCompletedByPlayer(
+  session: KinesioSession,
+  scope: 'individual' | 'group',
+  playerId: number,
+  groupTrainings: TrainingSession[] = []
+): boolean {
+  if (scope === 'individual') {
+    return Boolean(session.completed);
+  }
+  if (session.completedBy?.[String(playerId)]) return true;
+  const mirrored = groupTrainings.find((g) => g.id === `gt_${session.id}`);
+  return Boolean(mirrored?.completedBy?.[String(playerId)]);
+}
+
+export function getKinesioSessionCompletedAt(
+  session: KinesioSession,
+  scope: 'individual' | 'group',
+  playerId: number,
+  groupTrainings: TrainingSession[] = []
+): string {
+  if (scope === 'individual') return session.completedAt || '';
+  if (session.completedBy?.[String(playerId)]) return session.completedBy[String(playerId)];
+  const mirrored = groupTrainings.find((g) => g.id === `gt_${session.id}`);
+  return mirrored?.completedBy?.[String(playerId)] || '';
+}
+
+export interface PlayerTrainingDayStatus {
+  totalSessions: number;
+  completedCount: number;
+  pendingCount: number;
+  indTotal: number;
+  indCompleted: number;
+  indPending: number;
+  grpTotal: number;
+  grpCompleted: number;
+  grpPending: number;
+  kinTotal: number;
+  kinCompleted: number;
+  kinPending: number;
+  missingReasons: string[];
+  pendingSessionTitles: Array<{ kind: 'individual' | 'group' | 'kinesio'; label: string; title: string }>;
+  primaryUnlockAction: 'training' | 'kinesio';
+  hasSessions: boolean;
+  allCompleted: boolean;
+  canAnswerPostTraining: boolean;
+}
+
+export function getPlayerTrainingStatusForDate(
+  player: Player,
+  groupTrainings: TrainingSession[],
+  isoDate: string,
+  groupRecoverySessions: KinesioSession[] = []
+): PlayerTrainingDayStatus {
+  const indivForDay = (player.individualTrainings || []).filter((s) => s.date === isoDate);
+  const allGroupForDay = (groupTrainings || []).filter((s) => s.date === isoDate);
+  const kinIndForDay = (player.kinesioSessions || []).filter((k) => k.date === isoDate);
+  const kinGrpForDay = (groupRecoverySessions || []).filter((k) => k.date === isoDate);
+
+  const mirroredKineGroupIds = new Set(kinGrpForDay.map((k) => `gt_${k.id}`));
+  const groupForDay = allGroupForDay.filter((g) => !mirroredKineGroupIds.has(g.id));
+
+  const indTotal = indivForDay.length;
+  const indCompleted = indivForDay.filter((s) => Boolean(s.completed)).length;
+  const indPending = Math.max(0, indTotal - indCompleted);
+
+  const grpTotal = groupForDay.length;
+  const grpCompleted = groupForDay.filter((s) => isGroupSessionCompletedByPlayer(s, player.id)).length;
+  const grpPending = Math.max(0, grpTotal - grpCompleted);
+
+  const kinTotal = kinIndForDay.length + kinGrpForDay.length;
+  const kinCompleted =
+    kinIndForDay.filter((k) => isKinesioSessionCompletedByPlayer(k, 'individual', player.id)).length +
+    kinGrpForDay.filter((k) => isKinesioSessionCompletedByPlayer(k, 'group', player.id, allGroupForDay)).length;
+  const kinPending = Math.max(0, kinTotal - kinCompleted);
+
+  const totalSessions = indTotal + grpTotal + kinTotal;
+  const completedCount = indCompleted + grpCompleted + kinCompleted;
+  const pendingCount = Math.max(0, totalSessions - completedCount);
+
+  const missingReasons: string[] = [];
+  if (indPending > 0) {
+    missingReasons.push(
+      indTotal === 1
+        ? 'Entrenamiento individual'
+        : `Entrenamiento individual (${indCompleted}/${indTotal})`
+    );
+  }
+  if (grpPending > 0) {
+    missingReasons.push(
+      grpTotal === 1
+        ? 'Entrenamiento grupal'
+        : `Entrenamiento grupal (${grpCompleted}/${grpTotal})`
+    );
+  }
+  if (kinPending > 0) {
+    missingReasons.push(
+      kinTotal === 1
+        ? 'Sesión de kinesiología'
+        : `Sesiones de kinesiología (${kinCompleted}/${kinTotal})`
+    );
+  }
+
+  const pendingSessionTitles: PlayerTrainingDayStatus['pendingSessionTitles'] = [];
+  indivForDay
+    .filter((s) => !s.completed)
+    .forEach((s) => pendingSessionTitles.push({ kind: 'individual', label: 'Entreno individual', title: s.title }));
+  groupForDay
+    .filter((g) => !isGroupSessionCompletedByPlayer(g, player.id))
+    .forEach((g) => pendingSessionTitles.push({ kind: 'group', label: 'Entreno grupal', title: g.title }));
+  kinIndForDay
+    .filter((k) => !isKinesioSessionCompletedByPlayer(k, 'individual', player.id))
+    .forEach((k) => pendingSessionTitles.push({ kind: 'kinesio', label: 'Kinesiología', title: k.title }));
+  kinGrpForDay
+    .filter((k) => !isKinesioSessionCompletedByPlayer(k, 'group', player.id, allGroupForDay))
+    .forEach((k) => pendingSessionTitles.push({ kind: 'kinesio', label: 'Kinesiología grupal', title: k.title }));
+
+  const primaryUnlockAction: 'training' | 'kinesio' =
+    indPending === 0 && grpPending === 0 && kinPending > 0 ? 'kinesio' : 'training';
+
+  const hasSessions = totalSessions > 0;
+  const allCompleted = hasSessions && pendingCount === 0;
+  return {
+    totalSessions,
+    completedCount,
+    pendingCount,
+    indTotal,
+    indCompleted,
+    indPending,
+    grpTotal,
+    grpCompleted,
+    grpPending,
+    kinTotal,
+    kinCompleted,
+    kinPending,
+    missingReasons,
+    pendingSessionTitles,
+    primaryUnlockAction,
+    hasSessions,
+    allCompleted,
+    canAnswerPostTraining: allCompleted,
+  };
+}
+
+export interface PlayerTestAvailability {
+  status: 'answered' | 'available' | 'locked_until_training';
+  locked: boolean;
+  canOpenReadOnly: boolean;
+  reason: string;
+  missingReasons: string[];
+  unlockTarget: 'training' | 'kinesio';
+  dayProgress?: PlayerTrainingDayStatus;
+}
+
+export function getPlayerTestAvailability(
+  player: Player,
+  groupTrainings: TrainingSession[],
+  instKey: MedicalInstrumentKey,
+  isoDate: string,
+  groupRecoverySessions: KinesioSession[] = []
+): PlayerTestAvailability {
+  if (hasPlayerAnsweredTestOnDate(player, instKey, isoDate)) {
+    return {
+      status: 'answered',
+      locked: true,
+      canOpenReadOnly: true,
+      reason: 'Completado · Solo lectura (no modificable)',
+      missingReasons: [],
+      unlockTarget: 'training',
+    };
+  }
+  if (instKey === 'srpe') {
+    const trStatus = getPlayerTrainingStatusForDate(
+      player,
+      groupTrainings,
+      isoDate,
+      groupRecoverySessions
+    );
+    if (!trStatus.canAnswerPostTraining) {
+      return {
+        status: 'locked_until_training',
+        locked: true,
+        canOpenReadOnly: false,
+        reason: trStatus.hasSessions
+          ? `Bloqueado · Falta completar: ${trStatus.missingReasons.join(' · ')}`
+          : 'Bloqueado · Sin entrenamiento ni sesión de kinesiología programados para esta fecha',
+        missingReasons: trStatus.missingReasons,
+        unlockTarget: trStatus.primaryUnlockAction,
+        dayProgress: trStatus,
+      };
+    }
+    return {
+      status: 'available',
+      locked: false,
+      canOpenReadOnly: false,
+      reason: 'Sesiones del día completadas · Habilitado',
+      missingReasons: [],
+      unlockTarget: 'training',
+      dayProgress: trStatus,
+    };
+  }
+  return {
+    status: 'available',
+    locked: false,
+    canOpenReadOnly: false,
+    reason: instKey === 'hooper' ? 'Habilitado en la mañana (sueño y bienestar)' : 'Habilitado en la mañana',
+    missingReasons: [],
+    unlockTarget: 'training',
+  };
+}
+
+export type DailyTestBucket = 'completed' | 'missing' | 'blocked' | 'optional';
+
+export interface DailyTestItemStatus {
+  instrument: MedicalInstrumentKey;
+  shortName: string;
+  name: string;
+  scheduledToday: boolean;
+  bucket: DailyTestBucket;
+  availability: PlayerTestAvailability;
+}
+
+export function getPlayerDailyTestsOverview(
+  player: Player,
+  groupTrainings: TrainingSession[],
+  groupRecoverySessions: KinesioSession[],
+  scheduledMedTests: ScheduledMedTest[],
+  isoDate: string
+): {
+  items: DailyTestItemStatus[];
+  scheduledCount: number;
+  completedScheduled: DailyTestItemStatus[];
+  missingScheduled: DailyTestItemStatus[];
+  blockedScheduled: DailyTestItemStatus[];
+  completedAll: DailyTestItemStatus[];
+  missingAll: DailyTestItemStatus[];
+  blockedAll: DailyTestItemStatus[];
+  dayActivity: PlayerTrainingDayStatus;
+} {
+  const scheduled = getScheduledTestsForDate(scheduledMedTests, isoDate, player.id);
+  const scheduledKeys = new Set(scheduled.map((s) => s.instrument));
+  const dayActivity = getPlayerTrainingStatusForDate(
+    player,
+    groupTrainings,
+    isoDate,
+    groupRecoverySessions
+  );
+
+  const items: DailyTestItemStatus[] = MEDICAL_INSTRUMENTS.map((inst) => {
+    const availability = getPlayerTestAvailability(
+      player,
+      groupTrainings,
+      inst.key,
+      isoDate,
+      groupRecoverySessions
+    );
+    const scheduledToday = scheduledKeys.has(inst.key);
+    let bucket: DailyTestBucket;
+    if (availability.status === 'answered') {
+      bucket = 'completed';
+    } else if (availability.status === 'locked_until_training') {
+      bucket = 'blocked';
+    } else if (scheduledToday) {
+      bucket = 'missing';
+    } else {
+      bucket = 'optional';
+    }
+    return {
+      instrument: inst.key,
+      shortName: inst.shortName,
+      name: inst.name,
+      scheduledToday,
+      bucket,
+      availability,
+    };
+  });
+
+  const completedScheduled = items.filter((i) => i.scheduledToday && i.bucket === 'completed');
+  const missingScheduled = items.filter((i) => i.scheduledToday && i.bucket === 'missing');
+  const blockedScheduled = items.filter((i) => i.scheduledToday && i.bucket === 'blocked');
+
+  return {
+    items,
+    scheduledCount: scheduled.length,
+    completedScheduled,
+    missingScheduled,
+    blockedScheduled,
+    completedAll: items.filter((i) => i.bucket === 'completed'),
+    missingAll: items.filter((i) => i.bucket === 'missing'),
+    blockedAll: items.filter((i) => i.bucket === 'blocked'),
+    dayActivity,
+  };
+}
+
 export function isPlayerAvailable(p: Player): boolean {
   return !p.availability || p.availability.status === 'Disponible';
 }
@@ -1370,6 +1822,9 @@ export function createInitialClubState(): ClubState {
   return {
     squad: [],
     staffContacts: [{ id: 'acc_dt', fullName: 'Franco R López', role: 'DT' }],
+    staffAccounts: [
+      { id: 'acc_dt', fullName: 'Franco R López', role: 'DT', password: '1902', active: true },
+    ],
     messages: [],
     tactics: {
       style: 'Contrapresión',
@@ -1400,6 +1855,48 @@ export function normalizeText(str: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/\s+/g, ' ');
+}
+
+export function normalizeLoginName(str: string): string {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\./g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+export function authenticateStaffAccount(
+  staffAccounts: StaffAccount[] | undefined,
+  fullName: string,
+  password: string
+): { ok: true; account: StaffAccount } | { ok: false; error: string } {
+  const normInput = normalizeLoginName(fullName);
+  const rawPass = String(password || '');
+  if (!normInput || !rawPass) {
+    return { ok: false, error: 'Ingresa tu nombre y apellido y tu contraseña del portal DT.' };
+  }
+
+  const list: StaffAccount[] =
+    staffAccounts && staffAccounts.length > 0
+      ? staffAccounts
+      : [{ id: 'acc_dt', fullName: 'Franco R López', role: 'DT', password: '1902', active: true }];
+
+  const acc = list.find((a) => normalizeLoginName(a.fullName) === normInput);
+  if (!acc) {
+    return {
+      ok: false,
+      error: 'Cuenta de Cuerpo Técnico no encontrada. Usa las mismas credenciales del portal DT.',
+    };
+  }
+  if (acc.active === false) {
+    return { ok: false, error: 'Cuenta deshabilitada por el Director Técnico.' };
+  }
+  if (acc.password !== rawPass) {
+    return { ok: false, error: 'Contraseña incorrecta. Verifica tu clave del portal DT.' };
+  }
+  return { ok: true, account: acc };
 }
 
 export function authenticatePlayer(
@@ -1476,8 +1973,14 @@ export function mapRawDtStateToClubState(raw: Record<string, unknown>, fallback:
       ...baseMatch,
       ...p,
       id,
+      clubId: typeof p.clubId === 'string' && p.clubId ? p.clubId : (typeof raw.clubId === 'string' ? raw.clubId : fallback.clubId || DEFAULT_CLUB_ID),
+      playerMode:
+        p.playerMode === 'solo' || raw.workspaceMode === 'solo' || raw.clubId === SOLO_WORKSPACE_ID
+          ? 'solo'
+          : 'team',
       name,
       number: Number(p.number ?? baseMatch.number),
+      photo: typeof p.photo === 'string' && p.photo.trim() ? p.photo.trim() : baseMatch.photo,
       accessCode,
       posCode: resolvedPosCode,
       positions: p.positions || baseMatch.positions,
@@ -1550,9 +2053,37 @@ export function mapRawDtStateToClubState(raw: Record<string, unknown>, fallback:
       role: String(acc.role),
     }));
 
+  const staffAccounts: StaffAccount[] = accounts
+    .filter((acc) => acc.fullName && acc.role && acc.role !== 'Jugador')
+    .map((acc, idx) => ({
+      id: String(acc.id || `staff_acc_${idx}`),
+      fullName: String(acc.fullName),
+      role: String(acc.role),
+      password: String(acc.password || '1902'),
+      active: acc.active !== false,
+    }));
+
+  const resolvedClubId =
+    typeof raw.clubId === 'string' && raw.clubId.trim()
+      ? raw.clubId.trim()
+      : fallback.clubId || DEFAULT_CLUB_ID;
+  const resolvedMode: WorkspaceMode =
+    raw.workspaceMode === 'solo' || resolvedClubId === SOLO_WORKSPACE_ID ? 'solo' : 'team';
+  const resolvedClubName =
+    typeof raw.clubName === 'string' && raw.clubName.trim()
+      ? raw.clubName.trim()
+      : fallback.clubName || (resolvedMode === 'solo' ? 'Jugadores Individuales' : 'Plantel Principal');
+  const resolvedClubCrest =
+    typeof raw.clubCrest === 'string' ? raw.clubCrest : fallback.clubCrest || '';
+
   return {
+    clubId: resolvedClubId,
+    workspaceMode: resolvedMode,
+    clubName: resolvedClubName,
+    clubCrest: resolvedClubCrest,
     squad,
     staffContacts: staffContacts.length > 0 ? staffContacts : fallback.staffContacts,
+    staffAccounts: staffAccounts.length > 0 ? staffAccounts : fallback.staffAccounts,
     messages: Array.isArray(raw.messages) ? (raw.messages as ClubMessage[]) : fallback.messages,
     tactics: {
       style: rawTactics?.style || fallback.tactics.style,
@@ -1591,6 +2122,212 @@ export function mapRawDtStateToClubState(raw: Record<string, unknown>, fallback:
             ...(raw.teamNutritionPlan as Partial<TeamNutritionPlan>),
           }
         : fallback.teamNutritionPlan || { ...DEFAULT_TEAM_NUTRITION_PLAN },
+  };
+}
+
+interface RawMultiWorkspaceStore {
+  activeWorkspaceId?: string;
+  superAdmin?: {
+    id?: string;
+    fullName?: string;
+    role?: string;
+    password?: string;
+    active?: boolean;
+  };
+  workspaces?: Record<
+    string,
+    {
+      id?: string;
+      mode?: WorkspaceMode;
+      clubName?: string;
+      clubCrest?: string;
+      dtName?: string;
+      data?: Record<string, unknown>;
+    }
+  >;
+}
+
+export interface LoadedWorkspaceEntry {
+  id: string;
+  mode: WorkspaceMode;
+  clubName: string;
+  clubCrest: string;
+  dtName: string;
+  state: ClubState;
+}
+
+export function loadAllLocalWorkspaces(fallbackState?: ClubState): {
+  activeWorkspaceId: string;
+  superAdmin: StaffAccount | null;
+  workspaces: LoadedWorkspaceEntry[];
+} {
+  const initial = fallbackState || createInitialClubState();
+  try {
+    const rawMulti = localStorage.getItem(MULTI_STORAGE_KEY);
+    if (rawMulti) {
+      const parsed = JSON.parse(rawMulti) as RawMultiWorkspaceStore;
+      if (parsed && parsed.workspaces && typeof parsed.workspaces === 'object') {
+        const entries: LoadedWorkspaceEntry[] = Object.entries(parsed.workspaces)
+          .filter(([, ws]) => ws && typeof ws === 'object')
+          .map(([key, ws]) => {
+            const id = ws.id || key;
+            const mode: WorkspaceMode =
+              id === SOLO_WORKSPACE_ID || ws.mode === 'solo' ? 'solo' : 'team';
+            const clubName =
+              ws.clubName || (mode === 'solo' ? 'Jugadores Individuales' : 'Plantel Principal');
+            const clubCrest = typeof ws.clubCrest === 'string' ? ws.clubCrest : '';
+            const rawData: Record<string, unknown> = {
+              ...(ws.data || {}),
+              clubId: id,
+              workspaceMode: mode,
+              clubName,
+              clubCrest,
+            };
+            const mapped = mapRawDtStateToClubState(rawData, {
+              ...initial,
+              clubId: id,
+              workspaceMode: mode,
+              clubName,
+              clubCrest,
+            });
+            return {
+              id,
+              mode,
+              clubName,
+              clubCrest,
+              dtName: ws.dtName || 'Franco R López',
+              state: mapped,
+            };
+          });
+
+        if (entries.length > 0) {
+          const sa = parsed.superAdmin?.fullName
+            ? {
+                id: parsed.superAdmin.id || 'acc_superadmin',
+                fullName: parsed.superAdmin.fullName,
+                role: 'SuperAdmin',
+                password: parsed.superAdmin.password || '1902',
+                active: parsed.superAdmin.active !== false,
+              }
+            : null;
+          return {
+            activeWorkspaceId: parsed.activeWorkspaceId || entries[0].id,
+            superAdmin: sa,
+            workspaces: entries,
+          };
+        }
+      }
+    }
+  } catch {
+    // fallback to single club state
+  }
+
+  return {
+    activeWorkspaceId: initial.clubId || DEFAULT_CLUB_ID,
+    superAdmin: null,
+    workspaces: [
+      {
+        id: initial.clubId || DEFAULT_CLUB_ID,
+        mode: initial.workspaceMode || 'team',
+        clubName: initial.clubName || 'Plantel Principal',
+        clubCrest: initial.clubCrest || '',
+        dtName: initial.staffAccounts?.[0]?.fullName || 'Franco R López',
+        state: initial,
+      },
+    ],
+  };
+}
+
+export function authenticateAcrossAllWorkspaces(
+  currentState: ClubState,
+  fullName: string,
+  code: string,
+  allowCoach: boolean
+):
+  | { ok: true; kind: 'player'; player: Player; workspaceId: string; workspaceState: ClubState }
+  | { ok: true; kind: 'coach'; account: StaffAccount; workspaceId: string; workspaceState: ClubState }
+  | { ok: false; error: string } {
+  const normInput = normalizeLoginName(fullName);
+  const rawPass = String(code || '');
+  if (!normInput || !rawPass.trim()) {
+    return { ok: false, error: 'Ingresa tu nombre, apellido y código o contraseña.' };
+  }
+
+  const loaded = loadAllLocalWorkspaces(currentState);
+  // Ensure active workspace uses the freshest in-memory currentState (with Firestore merges)
+  const mergedWorkspaces = loaded.workspaces.map((ws) =>
+    ws.id === (currentState.clubId || DEFAULT_CLUB_ID)
+      ? {
+          ...ws,
+          clubName: currentState.clubName || ws.clubName,
+          clubCrest: currentState.clubCrest ?? ws.clubCrest,
+          mode: currentState.workspaceMode || ws.mode,
+          state: currentState,
+        }
+      : ws
+  );
+
+  // 1. Check SuperAdmin if coach login is allowed
+  if (allowCoach && loaded.superAdmin) {
+    if (
+      normalizeLoginName(loaded.superAdmin.fullName) === normInput &&
+      loaded.superAdmin.password === rawPass
+    ) {
+      const targetWs =
+        mergedWorkspaces.find((w) => w.id === loaded.activeWorkspaceId) || mergedWorkspaces[0];
+      return {
+        ok: true,
+        kind: 'coach',
+        account: { ...loaded.superAdmin, clubId: targetWs.id },
+        workspaceId: targetWs.id,
+        workspaceState: targetWs.state,
+      };
+    }
+  }
+
+  // 2. Search staff/DT accounts across all workspaces if allowed
+  if (allowCoach) {
+    for (const ws of mergedWorkspaces) {
+      const staffTry = authenticateStaffAccount(ws.state.staffAccounts, fullName, rawPass);
+      if (staffTry.ok) {
+        return {
+          ok: true,
+          kind: 'coach',
+          account: { ...staffTry.account, clubId: ws.id },
+          workspaceId: ws.id,
+          workspaceState: ws.state,
+        };
+      }
+    }
+  }
+
+  // 3. Search players across ALL workspaces (teams + solo-players folder)
+  let wrongPass = false;
+  for (const ws of mergedWorkspaces) {
+    const matched = ws.state.squad.find((p) => normalizeText(p.name) === normalizeText(fullName));
+    if (matched) {
+      if (rawPass.trim().toUpperCase() === matched.accessCode.toUpperCase()) {
+        return {
+          ok: true,
+          kind: 'player',
+          player: { ...matched, clubId: ws.id, playerMode: ws.mode },
+          workspaceId: ws.id,
+          workspaceState: ws.state,
+        };
+      }
+      wrongPass = true;
+    }
+  }
+
+  if (wrongPass) {
+    return {
+      ok: false,
+      error: 'Código de acceso incorrecto. Verifica la clave asignada (por defecto: 1902).',
+    };
+  }
+  return {
+    ok: false,
+    error: 'Usuario no encontrado en ningún plantel ni cuenta individual.',
   };
 }
 
@@ -1635,6 +2372,9 @@ export function loadClubState(): ClubState {
         if (!Array.isArray(parsed.staffContacts) || parsed.staffContacts.length === 0) {
           parsed.staffContacts = initial.staffContacts;
         }
+        if (!Array.isArray(parsed.staffAccounts) || parsed.staffAccounts.length === 0) {
+          parsed.staffAccounts = initial.staffAccounts;
+        }
         return parsed;
       }
     }
@@ -1642,6 +2382,14 @@ export function loadClubState(): ClubState {
     // ignore storage errors
   }
   return initial;
+}
+
+export function isCustomPlayerPhoto(photo?: string | null): boolean {
+  if (!photo || typeof photo !== 'string') return false;
+  const trimmed = photo.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/svg+xml')) return false;
+  return /^https?:\/\//i.test(trimmed) || /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed);
 }
 
 export function isAutomatedTestReceiptMessage(m: { subject?: string } | null | undefined): boolean {

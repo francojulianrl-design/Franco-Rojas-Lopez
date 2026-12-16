@@ -16,15 +16,18 @@ import {
   Player,
   PlayerTabKey,
   TODAY,
+  getPlayerTestAvailability,
+  getPlayerTestEntryOnDate,
   getScheduledTestsForDate,
   hasPlayerAnsweredTestOnDate,
 } from '../data/clubData';
-import { FutbolInLogo } from './FutbolInLogo';
+import { FutbolInLogo, PlayerAvatarSvg } from './FutbolInLogo';
+import { ClubCrestBadge } from './ClubCrestBadge';
 import { KinesiologoSignature } from './KinesiologoSignature';
 import { MedicalSubmissionPayload, MedicalTestSheet } from './MedicalTestSheet';
 import { OverviewTab } from './tabs/OverviewTab';
 import { TrainingTab } from './tabs/TrainingTab';
-import { MedicalTab } from './tabs/MedicalTab';
+import { MedicalTab, PlayerMedSection } from './tabs/MedicalTab';
 import { NextMatchTab } from './tabs/NextMatchTab';
 import { MessagesTab } from './tabs/MessagesTab';
 import { PerformanceTab } from './tabs/PerformanceTab';
@@ -34,6 +37,9 @@ interface MobilePlayerAppProps {
   player: Player;
   activeTab: PlayerTabKey;
   selectedDate: string;
+  requestedMedSection?: PlayerMedSection | null;
+  onClearRequestedMedSection?: () => void;
+  onGoToKinesio: () => void;
   activeTestModal: { instrument: MedicalInstrumentKey; dateIso: string } | null;
   toastMessage: string | null;
   onSelectTab: (tab: PlayerTabKey) => void;
@@ -48,6 +54,8 @@ interface MobilePlayerAppProps {
     text: string;
   }) => number | string;
   onReplyMessage: (msgId: number | string, text: string) => void;
+  onMarkTrainingComplete: (scope: 'individual' | 'group', sessionId: string) => void;
+  onMarkKinesioComplete: (scope: 'individual' | 'group', sessionId: string) => void;
 }
 
 const NAV_ITEMS: {
@@ -68,6 +76,9 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
   player,
   activeTab,
   selectedDate,
+  requestedMedSection,
+  onClearRequestedMedSection,
+  onGoToKinesio,
   activeTestModal,
   toastMessage,
   onSelectTab,
@@ -78,27 +89,71 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
   onSubmitTest,
   onSendNewMessage,
   onReplyMessage,
+  onMarkTrainingComplete,
+  onMarkKinesioComplete,
 }) => {
+  const isSoloPlayer = state.workspaceMode === 'solo' || player.playerMode === 'solo';
+  const effectiveGroupTrainings = isSoloPlayer ? [] : state.groupTrainings;
+  const effectiveGroupRecovery = isSoloPlayer ? [] : state.groupRecoverySessions;
+  const effectiveScheduledMatches = isSoloPlayer ? [] : state.scheduledMatches;
+  const visibleNavItems = isSoloPlayer
+    ? NAV_ITEMS.filter((item) => item.key !== 'nextmatch')
+    : NAV_ITEMS;
+  const safeActiveTab: PlayerTabKey =
+    isSoloPlayer && activeTab === 'nextmatch' ? 'overview' : activeTab;
+
   const scheduledToday = getScheduledTestsForDate(state.scheduledMedTests, TODAY, player.id);
   const pendingToday = scheduledToday.filter(
     (t) => !hasPlayerAnsweredTestOnDate(player, t.instrument, TODAY)
   );
-  const nextPendingInstrument = pendingToday[0]?.instrument || 'hooper';
+  const firstAvailablePending = pendingToday.find(
+    (t) =>
+      getPlayerTestAvailability(
+        player,
+        effectiveGroupTrainings,
+        t.instrument,
+        TODAY,
+        effectiveGroupRecovery
+      ).status === 'available'
+  );
+
+  const clubDisplayName = isSoloPlayer
+    ? 'Modo Individual'
+    : state.clubName || 'Plantel Principal';
 
   return (
     <div className="relative flex flex-col h-full w-full bg-[#EEF1F4] text-slate-900 overflow-hidden">
-      {/* Compact Sticky Mobile Top Bar (48px) */}
-      <header className="h-12 px-3 bg-[#0B0D11] text-white flex items-center justify-between gap-2 shrink-0 border-b border-white/10">
+      {/* Compact Sticky Mobile Top Bar (52px) with Club Crest & Name */}
+      <header className="h-[52px] px-3 bg-[#0B0D11] text-white flex items-center justify-between gap-2 shrink-0 border-b border-white/10">
         <div className="flex items-center gap-2 min-w-0">
-          <FutbolInLogo className="h-7 w-auto shrink-0" uid="mob_hdr" />
-          <div className="h-4 w-px bg-white/15 shrink-0" />
-          <div className="flex items-center gap-1.5 min-w-0">
-            <span className="font-mono text-[11px] font-bold text-[#F3D27A] shrink-0">
-              #{player.number}
+          {isSoloPlayer ? (
+            <FutbolInLogo className="h-6 w-auto shrink-0" uid="mob_hdr" />
+          ) : (
+            <ClubCrestBadge
+              clubName={state.clubName}
+              clubCrest={state.clubCrest}
+              isSolo={false}
+              className="w-8 h-8"
+            />
+          )}
+          <div className="min-w-0 flex flex-col">
+            <span className="text-[11px] font-display font-bold text-[#F3D27A] truncate max-w-[128px] leading-tight">
+              {clubDisplayName}
             </span>
-            <span className="text-xs font-semibold text-white truncate max-w-[92px]">
-              {player.name.split(' ').slice(-1)[0]}
-            </span>
+            <div className="flex items-center gap-1 min-w-0 mt-0.5">
+              <PlayerAvatarSvg
+                name={player.name}
+                number={player.number}
+                photo={player.photo}
+                className="w-4 h-4 rounded shrink-0"
+              />
+              <span className="font-mono text-[10px] font-bold text-slate-300 shrink-0">
+                #{player.number}
+              </span>
+              <span className="text-[11px] font-semibold text-white truncate max-w-[92px]">
+                {player.name.split(' ').slice(-1)[0]}
+              </span>
+            </div>
           </div>
         </div>
 
@@ -108,7 +163,9 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
             type="button"
             onClick={() => {
               onSelectTab('tests');
-              onOpenTest(nextPendingInstrument, TODAY);
+              if (firstAvailablePending) {
+                onOpenTest(firstAvailablePending.instrument, TODAY);
+              }
             }}
             className="min-h-[36px] px-2.5 rounded-lg bg-[#C58F24] hover:bg-[#b5811d] text-[#0B0D11] text-[11px] font-bold flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
           >
@@ -131,52 +188,71 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
 
       {/* Scrollable Viewport Body */}
       <main className="flex-1 overflow-y-auto px-3.5 pt-3.5 scroll-smooth">
-        {activeTab === 'overview' && (
+        {safeActiveTab === 'overview' && (
           <OverviewTab
             player={player}
+            clubName={state.clubName}
+            clubCrest={state.clubCrest}
+            isSoloPlayer={isSoloPlayer}
+            groupTrainings={effectiveGroupTrainings}
+            groupRecoverySessions={effectiveGroupRecovery}
             scheduledMedTests={state.scheduledMedTests}
             teamNutritionPlan={state.teamNutritionPlan}
             onGoToMedical={() => onSelectTab('tests')}
+            onGoToKinesio={onGoToKinesio}
+            onGoToTraining={() => onSelectTab('training')}
             onOpenTest={onOpenTest}
           />
         )}
-        {activeTab === 'training' && (
+        {safeActiveTab === 'training' && (
           <TrainingTab
             player={player}
-            groupTrainings={state.groupTrainings}
-            scheduledMatches={state.scheduledMatches}
+            isSoloPlayer={isSoloPlayer}
+            groupTrainings={effectiveGroupTrainings}
+            groupRecoverySessions={effectiveGroupRecovery}
+            scheduledMatches={effectiveScheduledMatches}
             scheduledPhysicalTests={state.scheduledPhysicalTests}
             selectedDate={selectedDate}
             onSelectDate={onSelectDate}
+            onMarkTrainingComplete={onMarkTrainingComplete}
+            onOpenPostTrainingTest={(dateIso) => onOpenTest('srpe', dateIso)}
+            onGoToKinesio={onGoToKinesio}
           />
         )}
-        {activeTab === 'tests' && (
+        {safeActiveTab === 'tests' && (
           <MedicalTab
             player={player}
+            groupTrainings={effectiveGroupTrainings}
             scheduledMedTests={state.scheduledMedTests}
-            groupRecoverySessions={state.groupRecoverySessions}
+            groupRecoverySessions={effectiveGroupRecovery}
             teamNutritionPlan={state.teamNutritionPlan}
             selectedDate={selectedDate}
+            requestedSection={requestedMedSection}
+            onClearRequestedSection={onClearRequestedMedSection}
             onSelectDate={onSelectDate}
             onOpenTest={onOpenTest}
+            onGoToTraining={() => onSelectTab('training')}
+            onMarkKinesioComplete={onMarkKinesioComplete}
           />
         )}
-        {activeTab === 'nextmatch' && <NextMatchTab player={player} state={state} />}
-        {activeTab === 'messages' && (
+        {safeActiveTab === 'nextmatch' && !isSoloPlayer && (
+          <NextMatchTab player={player} state={state} />
+        )}
+        {safeActiveTab === 'messages' && (
           <MessagesTab
             player={player}
             messages={state.messages}
             staffContacts={state.staffContacts}
-            scheduledMatches={state.scheduledMatches}
-            playedMatches={state.playedMatches}
+            scheduledMatches={effectiveScheduledMatches}
+            playedMatches={isSoloPlayer ? [] : state.playedMatches}
             scheduledMedTests={state.scheduledMedTests}
             onSendNewMessage={onSendNewMessage}
             onReplyMessage={onReplyMessage}
             onOpenTest={onOpenTest}
-            onGoToNextMatch={() => onSelectTab('nextmatch')}
+            onGoToNextMatch={() => onSelectTab(isSoloPlayer ? 'overview' : 'nextmatch')}
           />
         )}
-        {activeTab === 'performance' && <PerformanceTab player={player} />}
+        {safeActiveTab === 'performance' && <PerformanceTab player={player} />}
 
         <footer className="mt-4 mb-5 pt-3 border-t border-slate-200/80 flex items-center justify-center">
           <KinesiologoSignature variant="light" />
@@ -197,11 +273,13 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
       {/* Thumb-Zone Bottom Navigation Bar (62px) */}
       <nav
         aria-label="Pestañas del jugador"
-        className="h-[62px] bg-white border-t border-slate-200 px-1 grid grid-cols-6 shrink-0"
+        className={`h-[62px] bg-white border-t border-slate-200 px-1 grid ${
+          isSoloPlayer ? 'grid-cols-5' : 'grid-cols-6'
+        } shrink-0`}
       >
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const Icon = item.icon;
-          const active = activeTab === item.key;
+          const active = safeActiveTab === item.key;
           const showPendingCount = item.key === 'tests' && pendingToday.length > 0;
 
           return (
@@ -247,6 +325,16 @@ export const MobilePlayerApp: React.FC<MobilePlayerAppProps> = ({
           instrument={activeTestModal.instrument}
           dateIso={activeTestModal.dateIso}
           playerName={`#${player.number} ${player.name}`}
+          existingEntry={getPlayerTestEntryOnDate(
+            player,
+            activeTestModal.instrument,
+            activeTestModal.dateIso
+          )}
+          readOnly={hasPlayerAnsweredTestOnDate(
+            player,
+            activeTestModal.instrument,
+            activeTestModal.dateIso
+          )}
           onClose={onCloseTest}
           onSubmit={onSubmitTest}
         />

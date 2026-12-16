@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { isCustomPlayerPhoto } from '../data/clubData';
 
 interface FutbolInLogoProps {
   className?: string;
@@ -200,8 +201,34 @@ export const FutbolInLogo: React.FC<FutbolInLogoProps> = ({
 export const PlayerAvatarSvg: React.FC<{
   name: string;
   number: number;
+  photo?: string;
   className?: string;
-}> = ({ name, number, className = 'w-14 h-14' }) => {
+}> = ({ name, number, photo, className = 'w-14 h-14' }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photo]);
+
+  const hasCustomPhoto = isCustomPlayerPhoto(photo) && !imgFailed;
+
+  if (hasCustomPhoto && photo) {
+    return (
+      <div
+        className={`relative overflow-hidden rounded-2xl bg-[#0B0D11] border border-[#F3D27A]/40 ${className}`}
+        aria-label={name}
+      >
+        <img
+          src={photo}
+          alt={name}
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover object-top"
+        />
+      </div>
+    );
+  }
+
   const parts = name.trim().split(/\s+/).filter(Boolean);
   const initials =
     parts.length >= 2

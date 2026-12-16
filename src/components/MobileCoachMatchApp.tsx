@@ -11,9 +11,11 @@ import {
   Download,
   Flame,
   ListOrdered,
+  Lock,
   LogOut,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Save,
   Settings2,
@@ -21,6 +23,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Undo2,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -28,6 +31,7 @@ import {
   ClubState,
   Player,
   ScheduledMatch,
+  StaffAccount,
   TODAY,
   formatShortDateEs,
   getPosObj,
@@ -36,10 +40,12 @@ import {
 import {
   ANALYSIS_ZONES,
   AnalysisZoneDef,
+  CustomStarterEntry,
   HeatmapEventFilter,
   LATERAL_COLUMNS,
   LiveAnalysisEvent,
   LiveMatchSession,
+  RivalPlayerEntry,
   SavedPlayedMatchRecord,
   StatsPeriodFilter,
   buildSavedPlayedMatchRecord,
@@ -50,6 +56,7 @@ import {
   detectFormationShape,
   exportLiveMatchCsv,
   formatMatchClock,
+  formatRivalPlayerTag,
   getActiveAttackDirection,
   getCombinedLineupEntries,
   getLiveMinuteNumber,
@@ -86,6 +93,7 @@ function loadQuickRoster(): QuickRosterEntry[] {
 
 interface MobileCoachMatchAppProps {
   state: ClubState;
+  coachAccount?: StaffAccount | null;
   toastMessage: string | null;
   cloudEmail?: string | null;
   cloudConnecting?: boolean;
@@ -100,6 +108,7 @@ type QuickPlayerPrompt = {
   title: string;
   subtitle: string;
   mode: 'normal' | 'goal_scorer' | 'goal_assist';
+  team?: 'ours' | 'rival';
   excludePlayerId?: number;
   excludeNumber?: number;
 };
@@ -128,6 +137,7 @@ function getHeatCellBg(count: number, maxCount: number, filterType: HeatmapEvent
 
 export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   state,
+  coachAccount,
   toastMessage,
   cloudEmail,
   cloudConnecting,
@@ -149,6 +159,12 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
 
   const [activeTab, setActiveTab] = useState<CoachTab>('pitch');
   const [setupSheetOpen, setSetupSheetOpen] = useState<boolean>(false);
+  const [rosterSheetOpen, setRosterSheetOpen] = useState<boolean>(false);
+  const [rosterSheetTab, setRosterSheetTab] = useState<'starters' | 'rival'>('starters');
+  const [rivalNumInput, setRivalNumInput] = useState<string>('');
+  const [rivalNameInput, setRivalNameInput] = useState<string>('');
+  const [customStarterNumInput, setCustomStarterNumInput] = useState<string>('');
+  const [customStarterNameInput, setCustomStarterNameInput] = useState<string>('');
   const [selectedZone, setSelectedZone] = useState<AnalysisZoneDef | null>(null);
   const [lateralSheetWing, setLateralSheetWing] = useState<'top' | 'bottom' | null>(null);
   const [quickPlayerPrompt, setQuickPlayerPrompt] = useState<QuickPlayerPrompt | null>(null);
@@ -160,6 +176,8 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   const [cardTeam, setCardTeam] = useState<'En Contra' | 'A Favor'>('En Contra');
   const [cardPlayerId, setCardPlayerId] = useState<string>('');
   const [cardManualText, setCardManualText] = useState<string>('');
+  const [cardRivalId, setCardRivalId] = useState<string>('');
+  const [cardRivalManualText, setCardRivalManualText] = useState<string>('');
   const [cardMinute, setCardMinute] = useState<number>(1);
   const [subModalOpen, setSubModalOpen] = useState<boolean>(false);
   const [subOutId, setSubOutId] = useState<string>('');
@@ -173,6 +191,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   const [heatmapPeriod, setHeatmapPeriod] = useState<StatsPeriodFilter>('ALL');
   const [heatmapFilter, setHeatmapFilter] = useState<HeatmapEventFilter>('ALL');
   const [savedBanner, setSavedBanner] = useState<{ rival: string; score: string } | null>(null);
+
+  const isMatchFinalized = session.period === 'FT';
+  const canEditRosters = session.period === 'PRE' || session.period === 'HT';
 
   // Persist live session automatically so accidental refreshes never lose tagged events
   useEffect(() => {
@@ -270,6 +291,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       playerId: partial.playerId,
       playerNumber: partial.playerNumber,
       playerName: partial.playerName,
+      rivalPlayerId: partial.rivalPlayerId,
+      rivalPlayerNumber: partial.rivalPlayerNumber,
+      rivalPlayerName: partial.rivalPlayerName,
       scorerId: partial.scorerId,
       assistId: partial.assistId,
       assistNumber: partial.assistNumber,
@@ -286,7 +310,25 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     return newEv;
   };
 
+  const guardNotFinalized = (): boolean => {
+    if (isMatchFinalized) {
+      onNotify('Partido finalizado: ya no se puede editar en el celular (solo en Modo DT)');
+      return false;
+    }
+    return true;
+  };
+
+  const guardCanEditRosters = (): boolean => {
+    if (!guardNotFinalized()) return false;
+    if (!canEditRosters) {
+      onNotify('Los titulares y rivales solo se editan al inicio (Previa) o en Entretiempo');
+      return false;
+    }
+    return true;
+  };
+
   const handleLoadScheduledMatch = (match: ScheduledMatch) => {
+    if (!guardNotFinalized()) return;
     setSession((prev) => ({
       ...prev,
       scheduledId: match.id,
@@ -382,10 +424,17 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     if (session.period === '2T') {
       setConfirmDialog({
         title: 'Finalizar Partido',
-        description: `Marcador actual: Mi Club ${session.goalsFor} - ${session.goalsAgainst} ${session.rival || 'Rival'}. Se detendrá el minutero para que puedas guardar el partido.`,
-        confirmLabel: 'Finalizar Partido',
+        description: `Marcador actual: Mi Club ${session.goalsFor} - ${session.goalsAgainst} ${session.rival || 'Rival'}. Al finalizar se bloqueará la edición en el celular; solo podrás guardar el partido y completar datos post-partido en Modo DT.`,
+        confirmLabel: 'Finalizar y Bloquear',
         tone: 'danger',
         onConfirm: () => {
+          setSelectedZone(null);
+          setLateralSheetWing(null);
+          setQuickPlayerPrompt(null);
+          setRosterSheetOpen(false);
+          setSetupSheetOpen(false);
+          setCardModalType(null);
+          setSubModalOpen(false);
           pushEvent(
             {
               category: 'Período',
@@ -397,7 +446,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
             },
             { running: false, period: 'FT' }
           );
-          onNotify('Partido finalizado · Listo para guardar');
+          onNotify('Partido finalizado · Bloqueado para edición en celular');
           setConfirmDialog(null);
         },
       });
@@ -414,6 +463,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const handleNudgeClock = (deltaSec: number) => {
+    if (!guardNotFinalized()) return;
     setSession((prev) => ({
       ...prev,
       elapsedSeconds: Math.max(0, (prev.elapsedSeconds || 0) + deltaSec),
@@ -425,6 +475,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     locationLabel: string,
     side: 'A Favor' | 'En Contra'
   ) => {
+    if (!guardNotFinalized()) return;
     const polarity = side === 'A Favor' ? 'favor' : 'contra';
     const baseDetail = `${category} (${side}) • ${locationLabel}`;
     const ev = pushEvent({
@@ -442,6 +493,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     zone: AnalysisZoneDef,
     action: 'Recuperación' | 'Pérdida' | 'Falta Favor' | 'Falta Contra'
   ) => {
+    if (!guardNotFinalized()) return;
     setSelectedZone(null);
     if (action === 'Recuperación' || action === 'Pérdida') {
       const polarity = action === 'Recuperación' ? 'favor' : 'contra';
@@ -466,6 +518,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
           title: '¿Quién recuperó el balón?',
           subtitle: `${zone.label} · ${ev.timeDisplay} (${ev.minuteNum}')`,
           mode: 'normal',
+          team: 'ours',
         });
       } else {
         onNotify(`${action} (${zone.short}) · ${ev.minuteNum}'`);
@@ -494,6 +547,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       title: `Asignar Falta (${side})`,
       subtitle: `${zone.label} · ${ev.timeDisplay} (${ev.minuteNum}')`,
       mode: 'normal',
+      team: 'ours',
     });
   };
 
@@ -501,6 +555,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     category: 'Disparo al Arco' | 'Disparo Desviado',
     side: 'A Favor' | 'En Contra'
   ) => {
+    if (!guardNotFinalized()) return;
     const polarity = side === 'A Favor' ? 'favor' : 'contra';
     const baseDetail = `${category} (${side})`;
     const ev = pushEvent({
@@ -520,6 +575,17 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
         title: `¿Quién ejecutó el ${category}?`,
         subtitle: `${ev.timeDisplay} (${ev.minuteNum}')`,
         mode: 'normal',
+        team: 'ours',
+      });
+    } else if ((session.rivalPlayers || []).length > 0) {
+      setManualDorsalInput('');
+      setManualNameInput('');
+      setQuickPlayerPrompt({
+        eventId: ev.id,
+        title: `¿Qué rival ejecutó el ${category}? (Opcional)`,
+        subtitle: `${session.rival || 'Rival'} · ${ev.timeDisplay} (${ev.minuteNum}')`,
+        mode: 'normal',
+        team: 'rival',
       });
     } else {
       onNotify(`${category} ${side} · ${ev.minuteNum}'`);
@@ -527,6 +593,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const handleRecordGoal = (side: 'A Favor' | 'En Contra') => {
+    if (!guardNotFinalized()) return;
     if (side === 'A Favor') {
       const baseDetail = 'Gol A Favor (Mi Club FC)';
       const ev = pushEvent(
@@ -548,6 +615,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
         title: 'Gol A Favor — ¿Quién anotó?',
         subtitle: `${ev.timeDisplay} (${ev.minuteNum}') · Paso 1 de 2`,
         mode: 'goal_scorer',
+        team: 'ours',
       });
     } else {
       const baseDetail = `Gol En Contra (${session.rival || 'Rival'})`;
@@ -562,8 +630,49 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
         },
         { goalsAgainst: (session.goalsAgainst || 0) + 1 }
       );
-      onNotify(`Gol rival registrado · ${ev.minuteNum}'`);
+      if ((session.rivalPlayers || []).length > 0) {
+        setManualDorsalInput('');
+        setManualNameInput('');
+        setQuickPlayerPrompt({
+          eventId: ev.id,
+          title: 'Gol En Contra — Jugador Rival (Opcional)',
+          subtitle: `${session.rival || 'Rival'} · ${ev.timeDisplay} (${ev.minuteNum}')`,
+          mode: 'normal',
+          team: 'rival',
+        });
+      } else {
+        onNotify(`Gol rival registrado · ${ev.minuteNum}'`);
+      }
     }
+  };
+
+  const applyRivalExecutorToPrompt = (rivalExec: {
+    id: string | null;
+    number: number | null;
+    name: string;
+  }) => {
+    if (!quickPlayerPrompt || !guardNotFinalized()) return;
+    const tag = formatRivalPlayerTag({ number: rivalExec.number, name: rivalExec.name });
+    if (!tag) {
+      setQuickPlayerPrompt(null);
+      return;
+    }
+    setSession((prev) => ({
+      ...prev,
+      events: prev.events.map((ev) =>
+        ev.id === quickPlayerPrompt.eventId
+          ? {
+              ...ev,
+              rivalPlayerId: rivalExec.id,
+              rivalPlayerNumber: rivalExec.number,
+              rivalPlayerName: rivalExec.name.trim(),
+              detail: `${ev.baseDetail || ev.detail} • Rival ${tag}`,
+            }
+          : ev
+      ),
+    }));
+    onNotify(`Asignado a rival ${tag}`);
+    setQuickPlayerPrompt(null);
   };
 
   const applyExecutorToPrompt = (executor: {
@@ -571,7 +680,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     number: number | null;
     name: string;
   }) => {
-    if (!quickPlayerPrompt) return;
+    if (!quickPlayerPrompt || !guardNotFinalized()) return;
     const cleanName = executor.name.trim();
     const surname = cleanName ? cleanName.split(' ').slice(-1)[0] : '';
     const tagLabel =
@@ -605,6 +714,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
         title: '¿Quién dio la asistencia?',
         subtitle: `Gol de ${tagLabel} · Paso 2 de 2`,
         mode: 'goal_assist',
+        team: 'ours',
         excludePlayerId: executor.id ?? undefined,
         excludeNumber: executor.number ?? undefined,
       });
@@ -664,6 +774,19 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       onNotify('Ingresa un dorsal o nombre para asignar');
       return;
     }
+    if (quickPlayerPrompt?.team === 'rival') {
+      const matchedRival = cleanNum
+        ? (session.rivalPlayers || []).find((rp) => Number(rp.number) === cleanNum)
+        : (session.rivalPlayers || []).find(
+            (rp) => rp.name && rp.name.toLowerCase().includes(cleanName.toLowerCase())
+          );
+      applyRivalExecutorToPrompt({
+        id: matchedRival?.id || null,
+        number: cleanNum ?? matchedRival?.number ?? null,
+        name: cleanName || matchedRival?.name || '',
+      });
+      return;
+    }
     // Match against real squad if dorsal exists there
     const matchedSquad = cleanNum
       ? state.squad.find((p) => Number(p.number) === cleanNum)
@@ -682,23 +805,37 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const openCardModal = (type: 'Amarilla' | 'Roja') => {
+    if (!guardNotFinalized()) return;
     setCardModalType(type);
     setCardTeam('En Contra');
     setCardPlayerId('');
     setCardManualText('');
+    setCardRivalId('');
+    setCardRivalManualText('');
     setCardMinute(Math.max(1, curMin));
   };
 
   const handleConfirmCard = () => {
-    if (!cardModalType) return;
+    if (!cardModalType || !guardNotFinalized()) return;
     const pid = cardTeam === 'En Contra' && cardPlayerId ? Number(cardPlayerId) : null;
     const p = pid ? state.squad.find((x) => x.id === pid) : null;
     const manualTxt = cardTeam === 'En Contra' ? cardManualText.trim() : '';
     const playerTag = p ? `#${p.number} ${p.name}` : manualTxt;
+
+    const selectedRival =
+      cardTeam === 'A Favor' && cardRivalId
+        ? (session.rivalPlayers || []).find((rp) => rp.id === cardRivalId) || null
+        : null;
+    const rivalManual = cardTeam === 'A Favor' ? cardRivalManualText.trim() : '';
+    const rivalTag = selectedRival
+      ? formatRivalPlayerTag(selectedRival)
+      : rivalManual;
+
     const detail =
       cardTeam === 'En Contra'
         ? `Tarjeta ${cardModalType} (Mi Club${playerTag ? `: ${playerTag}` : ''})`
-        : `Tarjeta ${cardModalType} al Rival`;
+        : `Tarjeta ${cardModalType} al Rival${rivalTag ? `: ${rivalTag}` : ''}`;
+
     pushEvent({
       category: cardModalType === 'Amarilla' ? 'Tarjeta Amarilla' : 'Tarjeta Roja',
       cardType: cardModalType,
@@ -707,6 +844,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       playerId: pid,
       playerNumber: p?.number || null,
       playerName: p?.name || manualTxt,
+      rivalPlayerId: selectedRival?.id || null,
+      rivalPlayerNumber: selectedRival?.number ?? null,
+      rivalPlayerName: selectedRival?.name || rivalManual || undefined,
       zoneLabel: 'General',
       minuteNum: Math.max(1, cardMinute),
       detail,
@@ -716,6 +856,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const openSubModal = () => {
+    if (!guardNotFinalized()) return;
     const onPitchIds = new Set(onPitchPlayers.map((p) => p.id));
     const bench = state.squad.filter((p) => !onPitchIds.has(p.id));
     setSubOutId(String(onPitchPlayers[0]?.id || state.squad[0]?.id || ''));
@@ -727,6 +868,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const handleConfirmSub = () => {
+    if (!guardNotFinalized()) return;
     if (state.squad.length === 0) {
       const outTxt = subOutManual.trim();
       const inTxt = subInManual.trim();
@@ -774,6 +916,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const handleDeleteEvent = (evId: string) => {
+    if (!guardNotFinalized()) return;
     setSession((prev) => {
       const target = prev.events.find((e) => e.id === evId);
       let goalsFor = prev.goalsFor;
@@ -793,6 +936,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const handleUndoLast = () => {
+    if (!guardNotFinalized()) return;
     if (session.events.length === 0) {
       onNotify('No hay eventos para deshacer');
       return;
@@ -801,6 +945,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
   };
 
   const handleAssignStarter = (entryIdx: number, newPidStr: string) => {
+    if (!guardCanEditRosters()) return;
     const base = getSessionBaseSlots(session, state);
     const nextCp = JSON.parse(JSON.stringify(base.cpSlots));
     const nextSp = JSON.parse(JSON.stringify(base.spSlots));
@@ -828,19 +973,146 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     }));
   };
 
+  const handleToggleStarterPlayer = (playerId: number) => {
+    if (!guardCanEditRosters()) return;
+    const base = getSessionBaseSlots(session, state);
+    const nextCp = JSON.parse(JSON.stringify(base.cpSlots));
+    const nextSp = JSON.parse(JSON.stringify(base.spSlots));
+    const entries = getCombinedLineupEntries(nextCp, nextSp);
+    const existing = entries.find((e) => e.playerId === playerId);
+    if (existing) {
+      if (existing.cpSlotIdx !== null && nextCp[existing.cpSlotIdx]) {
+        nextCp[existing.cpSlotIdx].playerId = null;
+      }
+      if (existing.spSlotIdx !== null && nextSp[existing.spSlotIdx]) {
+        nextSp[existing.spSlotIdx].playerId = null;
+      }
+      setSession((prev) => ({ ...prev, submittedCpSlots: nextCp, submittedSpSlots: nextSp }));
+      return;
+    }
+    const emptyEntry = entries.find((e) => !e.playerId);
+    if (!emptyEntry) {
+      onNotify('Ya tienes 11 titulares elegidos. Toca uno para sacarlo primero.');
+      return;
+    }
+    if (emptyEntry.cpSlotIdx !== null && nextCp[emptyEntry.cpSlotIdx]) {
+      nextCp[emptyEntry.cpSlotIdx].playerId = playerId;
+    }
+    if (emptyEntry.spSlotIdx !== null && nextSp[emptyEntry.spSlotIdx]) {
+      nextSp[emptyEntry.spSlotIdx].playerId = playerId;
+    }
+    setSession((prev) => ({ ...prev, submittedCpSlots: nextCp, submittedSpSlots: nextSp }));
+  };
+
+  const handleAddCustomStarter = (numVal: number | null, nameVal: string) => {
+    if (!guardCanEditRosters()) return;
+    const cleanNum = numVal && Number.isFinite(numVal) && numVal > 0 ? Math.trunc(numVal) : null;
+    const cleanName = nameVal.trim();
+    if (!cleanNum && !cleanName) {
+      onNotify('Ingresa al menos un dorsal o un nombre');
+      return;
+    }
+    setSession((prev) => {
+      const current = prev.customStarters || [];
+      if (current.length >= 11 && !(cleanNum && current.some((x) => x.number === cleanNum))) {
+        onNotify('Máximo 11 titulares');
+        return prev;
+      }
+      if (cleanNum) {
+        const idx = current.findIndex((x) => x.number === cleanNum);
+        if (idx !== -1) {
+          const updated = [...current];
+          updated[idx] = { ...updated[idx], name: cleanName || updated[idx].name };
+          return { ...prev, customStarters: updated };
+        }
+      }
+      const nextItem: CustomStarterEntry = {
+        id: `cs_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        number: cleanNum,
+        name: cleanName,
+      };
+      return { ...prev, customStarters: [...current, nextItem] };
+    });
+    setCustomStarterNumInput('');
+    setCustomStarterNameInput('');
+  };
+
+  const handleRemoveCustomStarter = (id: string) => {
+    if (!guardCanEditRosters()) return;
+    setSession((prev) => ({
+      ...prev,
+      customStarters: (prev.customStarters || []).filter((x) => x.id !== id),
+    }));
+  };
+
+  const handleAddRivalPlayer = (numVal: number | null, nameVal: string) => {
+    if (!guardCanEditRosters()) return;
+    const cleanNum = numVal && Number.isFinite(numVal) && numVal > 0 ? Math.trunc(numVal) : null;
+    const cleanName = nameVal.trim();
+    if (!cleanNum && !cleanName) {
+      onNotify('Puedes ingresar solo dorsal, solo nombre, ambos o dejar vacío');
+      return;
+    }
+    setSession((prev) => {
+      const current = prev.rivalPlayers || [];
+      if (cleanNum) {
+        const idx = current.findIndex((rp) => Number(rp.number) === cleanNum);
+        if (idx !== -1) {
+          const updated = [...current];
+          updated[idx] = {
+            ...updated[idx],
+            name: cleanName || updated[idx].name || '',
+          };
+          return { ...prev, rivalPlayers: updated };
+        }
+      }
+      const entry: RivalPlayerEntry = {
+        id: `rp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+        number: cleanNum,
+        name: cleanName,
+      };
+      return { ...prev, rivalPlayers: [...current, entry] };
+    });
+    setRivalNumInput('');
+    setRivalNameInput('');
+  };
+
+  const handleUpdateRivalPlayerName = (id: string, name: string) => {
+    if (!guardCanEditRosters()) return;
+    setSession((prev) => ({
+      ...prev,
+      rivalPlayers: (prev.rivalPlayers || []).map((rp) =>
+        rp.id === id ? { ...rp, name } : rp
+      ),
+    }));
+  };
+
+  const handleRemoveRivalPlayer = (id: string) => {
+    if (!guardCanEditRosters()) return;
+    setSession((prev) => ({
+      ...prev,
+      rivalPlayers: (prev.rivalPlayers || []).filter((rp) => rp.id !== id),
+    }));
+  };
+
   const handleRequestSaveMatch = () => {
-    if (!session.rival.trim()) {
+    if (!session.rival.trim() && !isMatchFinalized) {
       setSetupSheetOpen(true);
       onNotify('Ingresa o elige el rival antes de guardar el partido');
       return;
     }
+    const effectiveRival = session.rival.trim() || 'Rival';
     setConfirmDialog({
       title: 'Guardar Partido en Historial',
-      description: `Se guardará Mi Club ${session.goalsFor} - ${session.goalsAgainst} ${session.rival} con ${session.events.length} eventos registrados y estadísticas completas para el portal DT.`,
+      description: `Se guardará Mi Club ${session.goalsFor} - ${session.goalsAgainst} ${effectiveRival} con ${session.events.length} eventos registrados y estadísticas completas para el portal DT.`,
       confirmLabel: 'Guardar Partido',
       tone: 'emerald',
       onConfirm: () => {
-        const pausedSession: LiveMatchSession = { ...session, running: false };
+        const pausedSession: LiveMatchSession = {
+          ...session,
+          rival: effectiveRival,
+          running: false,
+        };
         const record = buildSavedPlayedMatchRecord(pausedSession, state);
         onSaveMatch(record, pausedSession.scheduledId);
         const remainingUpcoming = upcomingMatches.filter((m) => m.id !== pausedSession.scheduledId);
@@ -888,8 +1160,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     return (
       <button
         type="button"
+        disabled={isMatchFinalized}
         onClick={() => handleRecordEdgeEvent('Córner', zoneLabel, side)}
-        className={`min-h-[44px] px-2 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center leading-tight active:scale-[0.97] transition-transform ${
+        className={`min-h-[44px] px-2 rounded-xl border text-[11px] font-bold flex flex-col items-center justify-center leading-tight active:scale-[0.97] transition-transform disabled:opacity-40 disabled:pointer-events-none ${
           isAttackingEnd
             ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-200 hover:bg-emerald-500/25'
             : 'bg-rose-500/15 border-rose-400/40 text-rose-200 hover:bg-rose-500/25'
@@ -915,8 +1188,12 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     return (
       <button
         type="button"
-        onClick={() => setLateralSheetWing(verticalPos)}
-        className="min-h-[44px] px-2.5 rounded-xl bg-[#161B26] border border-white/15 hover:border-[#F3D27A]/50 text-slate-100 text-[11px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform"
+        disabled={isMatchFinalized}
+        onClick={() => {
+          if (!guardNotFinalized()) return;
+          setLateralSheetWing(verticalPos);
+        }}
+        className="min-h-[44px] px-2.5 rounded-xl bg-[#161B26] border border-white/15 hover:border-[#F3D27A]/50 text-slate-100 text-[11px] font-semibold flex items-center justify-center gap-1.5 active:scale-[0.98] transition-transform disabled:opacity-40 disabled:pointer-events-none"
       >
         <ArrowLeftRight className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
         <span className="truncate">Lateral Banda {wingName}</span>
@@ -932,8 +1209,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       return (
         <button
           type="button"
+          disabled={isMatchFinalized}
           onClick={() => handleRecordEdgeEvent('Saque de Puerta', 'Arco Rival', 'En Contra')}
-          className="min-h-[44px] rounded-xl bg-rose-500/12 border border-rose-400/35 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98]"
+          className="min-h-[44px] rounded-xl bg-rose-500/12 border border-rose-400/35 text-rose-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none"
         >
           <span>Saque Puerta Rival (-)</span>
         </button>
@@ -942,8 +1220,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
     return (
       <button
         type="button"
+        disabled={isMatchFinalized}
         onClick={() => handleRecordEdgeEvent('Saque de Puerta', 'Arco Propio', 'A Favor')}
-        className="min-h-[44px] rounded-xl bg-emerald-500/12 border border-emerald-400/35 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98]"
+        className="min-h-[44px] rounded-xl bg-emerald-500/12 border border-emerald-400/35 text-emerald-200 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none"
       >
         <span>Saque Puerta Propio (+)</span>
       </button>
@@ -981,6 +1260,17 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
             ? 'Finalizar'
             : 'Guardar Partido';
 
+  const starterIdSet = useMemo(
+    () =>
+      new Set(
+        lineupEntries.map((e) => e.playerId).filter((id): id is number => Boolean(id))
+      ),
+    [lineupEntries]
+  );
+  const startersCount =
+    state.squad.length > 0 ? starterIdSet.size : (session.customStarters || []).length;
+  const rivalPlayersCount = (session.rivalPlayers || []).length;
+
   return (
     <div className="flex flex-col h-full w-full bg-[#090B10] text-slate-100 relative overflow-hidden">
       {/* Compact Sticky Top Header (48px) */}
@@ -989,20 +1279,22 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
           <FutbolInLogo className="h-6 w-auto shrink-0" uid="mob_coach_hdr" />
           <div className="min-w-0">
             <div className="text-xs font-display font-bold text-[#F3D27A] truncate leading-tight">
-              DT · Partido en Vivo
+              {coachAccount ? `${coachAccount.role} · ${coachAccount.fullName}` : 'DT · Partido en Vivo'}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setSetupSheetOpen(true)}
-            aria-label="Configurar partido"
-            className="min-h-[38px] min-w-[38px] px-2 rounded-lg bg-white/8 hover:bg-white/14 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
-          >
-            <Settings2 className="w-3.5 h-3.5 text-[#F3D27A]" />
-            <span>Partido</span>
-          </button>
+          {!isMatchFinalized && (
+            <button
+              type="button"
+              onClick={() => setSetupSheetOpen(true)}
+              aria-label="Configurar partido"
+              className="min-h-[38px] min-w-[38px] px-2 rounded-lg bg-white/8 hover:bg-white/14 text-slate-200 text-[11px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap"
+            >
+              <Settings2 className="w-3.5 h-3.5 text-[#F3D27A]" />
+              <span>Partido</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onExit}
@@ -1037,14 +1329,40 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
           </div>
         )}
 
+        {/* Strict Lock Banner once Match is Finalized (FT) */}
+        {isMatchFinalized && (
+          <div className="rounded-2xl bg-[#C58F24]/15 border border-[#F3D27A]/50 p-3 space-y-2">
+            <div className="flex items-start gap-2.5">
+              <Lock className="w-4 h-4 text-[#F3D27A] shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-xs font-display font-bold text-[#F3D27A]">
+                  Partido Finalizado · Bloqueado en Celular
+                </div>
+                <p className="text-[11px] text-slate-200 leading-snug mt-0.5">
+                  Ya no se pueden editar datos ni eventos en el celular. Guarda el partido para completar o editar datos post-partido en Modo DT.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleRequestSaveMatch}
+              className="w-full min-h-[44px] rounded-xl bg-[#C58F24] hover:bg-[#d69d2c] text-[#07080B] font-display text-xs font-extrabold flex items-center justify-center gap-1.5"
+            >
+              <Save className="w-4 h-4" />
+              Guardar Partido en Historial
+            </button>
+          </div>
+        )}
+
         {/* Live Scoreboard & Timer Card */}
         <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2.5">
           {/* Match header line */}
           <div className="flex items-center justify-between gap-2">
             <button
               type="button"
+              disabled={isMatchFinalized}
               onClick={() => setSetupSheetOpen(true)}
-              className="flex items-center gap-1.5 text-left min-w-0 group"
+              className="flex items-center gap-1.5 text-left min-w-0 group disabled:pointer-events-none"
             >
               <Calendar className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
               <span className="text-[11px] text-slate-300 truncate group-hover:text-white">
@@ -1052,13 +1370,20 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                 {formatShortDateEs(session.date || TODAY)}
               </span>
             </button>
-            <button
-              type="button"
-              onClick={() => setSetupSheetOpen(true)}
-              className="text-[11px] font-bold text-[#F3D27A] whitespace-nowrap shrink-0"
-            >
-              Cambiar →
-            </button>
+            {isMatchFinalized ? (
+              <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1 shrink-0">
+                <Lock className="w-3 h-3 text-[#F3D27A]" />
+                Solo lectura
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setSetupSheetOpen(true)}
+                className="text-[11px] font-bold text-[#F3D27A] whitespace-nowrap shrink-0"
+              >
+                Cambiar →
+              </button>
+            )}
           </div>
 
           {/* Score + Clock */}
@@ -1135,16 +1460,18 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
 
             <button
               type="button"
+              disabled={isMatchFinalized}
               onClick={() => handleNudgeClock(-60)}
-              className="min-h-[44px] min-w-[42px] rounded-xl bg-white/6 hover:bg-white/12 text-slate-300 font-mono text-[11px] font-bold"
+              className="min-h-[44px] min-w-[42px] rounded-xl bg-white/6 hover:bg-white/12 text-slate-300 font-mono text-[11px] font-bold disabled:opacity-35 disabled:pointer-events-none"
               title="Restar 1 minuto"
             >
               -1m
             </button>
             <button
               type="button"
+              disabled={isMatchFinalized}
               onClick={() => handleNudgeClock(60)}
-              className="min-h-[44px] min-w-[42px] rounded-xl bg-white/6 hover:bg-white/12 text-slate-300 font-mono text-[11px] font-bold"
+              className="min-h-[44px] min-w-[42px] rounded-xl bg-white/6 hover:bg-white/12 text-slate-300 font-mono text-[11px] font-bold disabled:opacity-35 disabled:pointer-events-none"
               title="Sumar 1 minuto"
             >
               +1m
@@ -1155,6 +1482,50 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
         {/* ================= TAB 1: CANCHA (LIVE TAGGER) ================= */}
         {activeTab === 'pitch' && (
           <div className="space-y-3">
+            {/* Pre-Match & Halftime Starters + Rival Roster Bar */}
+            {!isMatchFinalized && (
+              <div
+                className={`rounded-xl px-3 py-2.5 border flex items-center justify-between gap-2 ${
+                  canEditRosters
+                    ? 'bg-[#C58F24]/12 border-[#F3D27A]/40'
+                    : 'bg-[#11151D] border-white/10'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <UserCheck className="w-3.5 h-3.5 text-[#F3D27A] shrink-0" />
+                    <span className="truncate">
+                      Titulares ({startersCount}/11) · Rival ({rivalPlayersCount})
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate mt-0.5">
+                    {canEditRosters
+                      ? session.period === 'PRE'
+                        ? 'Inicio: elige tus titulares y rival (nº/nombre opcional)'
+                        : 'Entretiempo: puedes ajustar titulares o datos rivales'
+                      : 'Solo editable en Previa o Entretiempo'}
+                  </div>
+                </div>
+                {canEditRosters ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRosterSheetTab('starters');
+                      setRosterSheetOpen(true);
+                    }}
+                    className="min-h-[38px] px-3 rounded-lg bg-[#C58F24] text-[#07080B] text-[11px] font-extrabold whitespace-nowrap shrink-0 active:scale-[0.97]"
+                  >
+                    Configurar
+                  </button>
+                ) : (
+                  <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1 shrink-0">
+                    <Lock className="w-3 h-3" />
+                    En juego
+                  </span>
+                )}
+              </div>
+            )}
+
             {/* Attack Direction Strip */}
             <div className="rounded-xl bg-[#11151D] border border-white/10 px-3 py-2 flex items-center justify-between gap-2 text-[11px]">
               <span
@@ -1164,14 +1535,16 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
               </span>
               <button
                 type="button"
+                disabled={isMatchFinalized}
                 onClick={() => {
+                  if (!guardNotFinalized()) return;
                   const nextDir = session.dir1T === 'right' ? 'left' : 'right';
                   setSession((prev) => ({ ...prev, dir1T: nextDir }));
                   onNotify(
                     `1T: ${nextDir === 'right' ? 'Ataca Derecha' : 'Ataca Izquierda'} · 2T automático invertido`
                   );
                 }}
-                className="px-2 py-1 rounded-lg bg-white/8 hover:bg-white/14 text-[#F3D27A] font-semibold flex items-center gap-1 whitespace-nowrap"
+                className="px-2 py-1 rounded-lg bg-white/8 hover:bg-white/14 text-[#F3D27A] font-semibold flex items-center gap-1 whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none"
               >
                 <ArrowLeftRight className="w-3 h-3" />
                 <span>
@@ -1218,8 +1591,12 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                       <button
                         key={z.id}
                         type="button"
-                        onClick={() => setSelectedZone(z)}
-                        className={`min-h-[62px] rounded-lg px-1 py-1.5 border text-center flex flex-col items-center justify-between active:scale-[0.96] transition-all ${
+                        disabled={isMatchFinalized}
+                        onClick={() => {
+                          if (!guardNotFinalized()) return;
+                          setSelectedZone(z);
+                        }}
+                        className={`min-h-[62px] rounded-lg px-1 py-1.5 border text-center flex flex-col items-center justify-between active:scale-[0.96] transition-all disabled:opacity-55 disabled:pointer-events-none ${
                           totalZ > 0
                             ? 'bg-black/45 border-[#F3D27A]/70 text-white'
                             : 'bg-black/25 border-white/25 text-white/95 hover:bg-black/40'
@@ -1272,15 +1649,17 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => handleQuickPadEvent('Disparo al Arco', 'A Favor')}
-                    className="min-h-[44px] rounded-xl bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 text-xs font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 text-xs font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Favor
                   </button>
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => handleQuickPadEvent('Disparo al Arco', 'En Contra')}
-                    className="min-h-[44px] rounded-xl bg-rose-500/18 border border-rose-400/40 text-rose-200 text-xs font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-rose-500/18 border border-rose-400/40 text-rose-200 text-xs font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Contra
                   </button>
@@ -1298,15 +1677,17 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => handleQuickPadEvent('Disparo Desviado', 'A Favor')}
-                    className="min-h-[44px] rounded-xl bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 text-xs font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-emerald-500/18 border border-emerald-400/40 text-emerald-200 text-xs font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Favor
                   </button>
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => handleQuickPadEvent('Disparo Desviado', 'En Contra')}
-                    className="min-h-[44px] rounded-xl bg-rose-500/18 border border-rose-400/40 text-rose-200 text-xs font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-rose-500/18 border border-rose-400/40 text-rose-200 text-xs font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Contra
                   </button>
@@ -1324,15 +1705,17 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => handleRecordGoal('A Favor')}
-                    className="min-h-[44px] rounded-xl bg-emerald-500 text-[#07080B] text-xs font-extrabold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-emerald-500 text-[#07080B] text-xs font-extrabold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     + Gol
                   </button>
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => handleRecordGoal('En Contra')}
-                    className="min-h-[44px] rounded-xl bg-rose-500 text-white text-xs font-extrabold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-rose-500 text-white text-xs font-extrabold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Rival
                   </button>
@@ -1348,22 +1731,25 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                 <div className="grid grid-cols-3 gap-1">
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => openCardModal('Amarilla')}
-                    className="min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/45 text-amber-200 text-[11px] font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-amber-400/20 border border-amber-400/45 text-amber-200 text-[11px] font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Ama.
                   </button>
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={() => openCardModal('Roja')}
-                    className="min-h-[44px] rounded-xl bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[11px] font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-rose-500/20 border border-rose-400/45 text-rose-200 text-[11px] font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Roja
                   </button>
                   <button
                     type="button"
+                    disabled={isMatchFinalized}
                     onClick={openSubModal}
-                    className="min-h-[44px] rounded-xl bg-sky-500/20 border border-sky-400/45 text-sky-200 text-[11px] font-bold active:scale-[0.97]"
+                    className="min-h-[44px] rounded-xl bg-sky-500/20 border border-sky-400/45 text-sky-200 text-[11px] font-bold active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none"
                   >
                     Camb.
                   </button>
@@ -1385,9 +1771,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
               </div>
               <button
                 type="button"
-                disabled={!lastEvent}
+                disabled={!lastEvent || isMatchFinalized}
                 onClick={handleUndoLast}
-                className="min-h-[40px] px-2.5 rounded-lg bg-white/8 hover:bg-white/14 disabled:opacity-40 text-slate-200 text-xs font-bold flex items-center gap-1 shrink-0"
+                className="min-h-[40px] px-2.5 rounded-lg bg-white/8 hover:bg-white/14 disabled:opacity-35 disabled:pointer-events-none text-slate-200 text-xs font-bold flex items-center gap-1 shrink-0"
               >
                 <Undo2 className="w-3.5 h-3.5" />
                 Deshacer
@@ -1631,18 +2017,50 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                     Alineación Titular
                   </h3>
                   <p className="text-[11px] text-slate-400">
-                    CP {formationCP} · SP {formationSP} · Editable para este partido
+                    CP {formationCP} · SP {formationSP} ·{' '}
+                    {canEditRosters
+                      ? 'Editable en Previa / Entretiempo'
+                      : isMatchFinalized
+                        ? 'Bloqueado (editar en Modo DT)'
+                        : 'Solo editable en Previa / Entretiempo'}
                   </p>
                 </div>
-                <span className="font-mono text-xs font-bold text-[#F3D27A]">
-                  {lineupEntries.filter((e) => e.playerId).length}/11
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-mono text-xs font-bold text-[#F3D27A]">
+                    {startersCount}/11
+                  </span>
+                  {canEditRosters && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRosterSheetTab('starters');
+                        setRosterSheetOpen(true);
+                      }}
+                      className="min-h-[34px] px-2.5 rounded-lg bg-[#C58F24] text-[#07080B] text-[11px] font-extrabold"
+                    >
+                      Elegir
+                    </button>
+                  )}
+                </div>
               </div>
 
               {state.squad.length === 0 ? (
-                <div className="text-xs text-slate-400 py-3 text-center">
-                  No hay jugadores cargados en la plantilla aún.
-                </div>
+                (session.customStarters || []).length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(session.customStarters || []).map((cs) => (
+                      <span
+                        key={cs.id}
+                        className="px-2.5 py-1 rounded-lg bg-[#090B10] border border-white/12 text-xs text-white font-semibold"
+                      >
+                        {formatRivalPlayerTag(cs)}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-400 py-2 text-center">
+                    No hay jugadores cargados en la plantilla aún.
+                  </div>
+                )
               ) : (
                 <div className="divide-y divide-white/[0.06]">
                   {lineupEntries.map((entry) => {
@@ -1658,8 +2076,9 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                         </span>
                         <select
                           value={entry.playerId ?? ''}
+                          disabled={!canEditRosters}
                           onChange={(e) => handleAssignStarter(entry.entryIdx, e.target.value)}
-                          className="flex-1 min-h-[40px] px-2.5 rounded-lg bg-[#090B10] border border-white/12 text-xs text-white focus:outline-none focus:border-[#F3D27A]"
+                          className="flex-1 min-h-[40px] px-2.5 rounded-lg bg-[#090B10] border border-white/12 text-xs text-white focus:outline-none focus:border-[#F3D27A] disabled:opacity-55"
                         >
                           <option value="">-- Sin titular --</option>
                           {state.squad
@@ -1674,6 +2093,54 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </section>
+
+            {/* Rival Players Registered (Optional) */}
+            <section className="rounded-2xl bg-[#11151D] border border-white/10 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-sm font-bold text-white flex items-center gap-1.5">
+                    <Shield className="w-4 h-4 text-rose-400" />
+                    Jugadores Rivales (Opcional)
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {canEditRosters
+                      ? 'Solo nº, nombre o vacío · Editable en Previa / Entretiempo'
+                      : isMatchFinalized
+                        ? 'Completa o edita estos datos post-partido en Modo DT'
+                        : 'Solo editable en Previa o Entretiempo'}
+                  </p>
+                </div>
+                {canEditRosters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRosterSheetTab('rival');
+                      setRosterSheetOpen(true);
+                    }}
+                    className="min-h-[34px] px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-[#F3D27A] text-[11px] font-bold shrink-0"
+                  >
+                    + Rival
+                  </button>
+                )}
+              </div>
+
+              {rivalPlayersCount === 0 ? (
+                <div className="text-xs text-slate-400 py-2">
+                  Sin datos de jugadores rivales (opcional). Puedes analizar el partido sin cargarlos o completarlos después en Modo DT.
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {(session.rivalPlayers || []).map((rp) => (
+                    <span
+                      key={rp.id}
+                      className="px-2.5 py-1 rounded-lg bg-rose-500/12 border border-rose-400/30 text-xs font-semibold text-rose-100"
+                    >
+                      {formatRivalPlayerTag(rp)}
+                    </span>
+                  ))}
                 </div>
               )}
             </section>
@@ -1712,7 +2179,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                   className="min-h-[44px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/30 text-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reiniciar
+                  Nuevo / Reiniciar
                 </button>
               </div>
             </section>
@@ -1723,7 +2190,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                 <h3 className="font-display text-sm font-bold text-white">
                   Línea de Tiempo ({session.events.length})
                 </h3>
-                {session.events.length > 0 && (
+                {session.events.length > 0 && !isMatchFinalized && (
                   <button
                     type="button"
                     onClick={handleUndoLast}
@@ -1732,6 +2199,12 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                     <Undo2 className="w-3.5 h-3.5" />
                     Deshacer último
                   </button>
+                )}
+                {isMatchFinalized && (
+                  <span className="text-[10px] font-semibold text-slate-400 flex items-center gap-1">
+                    <Lock className="w-3 h-3 text-[#F3D27A]" />
+                    Solo lectura
+                  </span>
                 )}
               </div>
 
@@ -1766,14 +2239,16 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                             </div>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteEvent(ev.id)}
-                          aria-label="Eliminar evento"
-                          className="min-w-[38px] min-h-[38px] rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {!isMatchFinalized && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEvent(ev.id)}
+                            aria-label="Eliminar evento"
+                            className="min-w-[38px] min-h-[38px] rounded-lg hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 flex items-center justify-center shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     );
                   })}
@@ -1847,7 +2322,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       )}
 
       {/* ================= BOTTOM SHEET: SETUP & PRÓXIMOS PARTIDOS ================= */}
-      {setupSheetOpen && (
+      {setupSheetOpen && !isMatchFinalized && (
         <div
           className="absolute inset-0 z-40 bg-black/65 backdrop-blur-xs flex items-end"
           onClick={() => setSetupSheetOpen(false)}
@@ -2034,7 +2509,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       )}
 
       {/* ================= BOTTOM SHEET: ZONE ACTION TAGGER ================= */}
-      {selectedZone && (
+      {selectedZone && !isMatchFinalized && (
         <div
           className="absolute inset-0 z-40 bg-black/65 backdrop-blur-xs flex items-end"
           onClick={() => setSelectedZone(null)}
@@ -2097,7 +2572,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       )}
 
       {/* ================= BOTTOM SHEET: LATERALES POR ZONA ================= */}
-      {lateralSheetWing && (
+      {lateralSheetWing && !isMatchFinalized && (
         <div
           className="absolute inset-0 z-40 bg-black/65 backdrop-blur-xs flex items-end"
           onClick={() => setLateralSheetWing(null)}
@@ -2170,7 +2645,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       )}
 
       {/* ================= BOTTOM SHEET: QUICK DORSAL PICKER ================= */}
-      {quickPlayerPrompt && (
+      {quickPlayerPrompt && !isMatchFinalized && (
         <div
           className="absolute inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end"
           onClick={() => setQuickPlayerPrompt(null)}
@@ -2189,19 +2664,68 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                   {quickPlayerPrompt.title}
                 </h3>
               </div>
-              {state.squad.length > onPitchPlayers.length && onPitchPlayers.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllSquadInPicker((v) => !v)}
-                  className="min-h-[36px] px-2.5 rounded-lg bg-white/8 text-[11px] font-semibold text-[#F3D27A] whitespace-nowrap shrink-0"
-                >
-                  {showAllSquadInPicker ? 'Solo cancha' : 'Todo plantel'}
-                </button>
-              )}
+              {quickPlayerPrompt.team !== 'rival' &&
+                state.squad.length > onPitchPlayers.length &&
+                onPitchPlayers.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSquadInPicker((v) => !v)}
+                    className="min-h-[36px] px-2.5 rounded-lg bg-white/8 text-[11px] font-semibold text-[#F3D27A] whitespace-nowrap shrink-0"
+                  >
+                    {showAllSquadInPicker ? 'Solo cancha' : 'Todo plantel'}
+                  </button>
+                )}
             </div>
 
-            {/* Real Squad Grid when players are available */}
-            {state.squad.length > 0 ? (
+            {quickPlayerPrompt.team === 'rival' ? (
+              <div className="space-y-2.5">
+                {(session.rivalPlayers || []).length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {(session.rivalPlayers || []).map((rp) => (
+                      <button
+                        key={rp.id}
+                        type="button"
+                        onClick={() =>
+                          applyRivalExecutorToPrompt({
+                            id: rp.id,
+                            number: rp.number ?? null,
+                            name: rp.name || '',
+                          })
+                        }
+                        className="min-h-[54px] rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-400/40 p-2 flex flex-col items-center justify-center active:scale-[0.97]"
+                      >
+                        {rp.number ? (
+                          <span className="font-mono text-sm font-extrabold text-rose-200">
+                            #{rp.number}
+                          </span>
+                        ) : null}
+                        <span className="text-[11px] font-semibold text-white truncate max-w-full">
+                          {rp.name?.trim() || (rp.number ? 'Rival' : 'Jugador')}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div>
+                  <div className="text-[11px] text-slate-400 mb-1.5">
+                    O toca el dorsal rival (opcional):
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {QUICK_DORSAL_NUMBERS.map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => handleAssignManualDorsal(num)}
+                        className="min-h-[42px] rounded-xl bg-[#090B10] hover:bg-rose-500/20 border border-white/12 hover:border-rose-400/50 font-mono text-sm font-extrabold text-rose-200 flex items-center justify-center active:scale-[0.95]"
+                      >
+                        #{num}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            ) : state.squad.length > 0 ? (
               <div className="grid grid-cols-3 gap-2">
                 {(showAllSquadInPicker ? state.squad : onPitchPlayers)
                   .filter((p) => p.id !== quickPlayerPrompt.excludePlayerId)
@@ -2228,6 +2752,33 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
               </div>
             ) : (
               <div className="space-y-2.5">
+                {/* Custom starters if coach added any */}
+                {(session.customStarters || []).length > 0 && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(session.customStarters || [])
+                      .filter((cs) => cs.number !== quickPlayerPrompt.excludeNumber)
+                      .map((cs) => (
+                        <button
+                          key={cs.id}
+                          type="button"
+                          onClick={() =>
+                            handleAssignManualDorsal(cs.number ?? null, cs.name || '')
+                          }
+                          className="min-h-[52px] rounded-xl bg-emerald-500/15 border border-emerald-400/45 p-1.5 flex flex-col items-center justify-center active:scale-[0.97]"
+                        >
+                          {cs.number ? (
+                            <span className="font-mono text-sm font-extrabold text-emerald-300">
+                              #{cs.number}
+                            </span>
+                          ) : null}
+                          <span className="text-[11px] font-semibold text-white truncate max-w-full">
+                            {cs.name || 'Titular'}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                )}
+
                 {/* Saved quick custom dorsals if coach named any earlier */}
                 {quickRoster.filter((r) => r.number !== quickPlayerPrompt.excludeNumber).length >
                   0 && (
@@ -2342,14 +2893,304 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
             >
               {quickPlayerPrompt.mode === 'goal_assist'
                 ? 'Sin Asistencia · Confirmar Gol'
-                : 'Omitir / Sin dorsal'}
+                : quickPlayerPrompt.team === 'rival'
+                  ? 'Omitir (sin datos del rival)'
+                  : 'Omitir / Sin dorsal'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ================= BOTTOM SHEET: TITULARES Y PLANTEL RIVAL (PRE / HT) ================= */}
+      {rosterSheetOpen && canEditRosters && (
+        <div
+          className="absolute inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-end"
+          onClick={() => setRosterSheetOpen(false)}
+        >
+          <div
+            className="w-full max-h-[88%] overflow-y-auto rounded-t-3xl bg-[#11151D] border-t border-white/15 p-4 space-y-3.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-mono text-[#F3D27A]">
+                  {session.period === 'PRE' ? 'Inicio del Partido (Previa)' : 'Entretiempo (Medio Tiempo)'}
+                </div>
+                <h2 className="font-display text-base font-bold text-white">
+                  Titulares y Plantel Rival
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRosterSheetOpen(false)}
+                className="min-w-[40px] min-h-[40px] rounded-xl bg-white/8 text-slate-300 flex items-center justify-center shrink-0"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Sub-tabs: Titulares vs Rival */}
+            <div className="grid grid-cols-2 gap-1.5 bg-[#090B10] p-1 rounded-xl border border-white/10">
+              <button
+                type="button"
+                onClick={() => setRosterSheetTab('starters')}
+                className={`min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
+                  rosterSheetTab === 'starters'
+                    ? 'bg-[#C58F24] text-[#07080B]'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Titulares ({startersCount}/11)
+              </button>
+              <button
+                type="button"
+                onClick={() => setRosterSheetTab('rival')}
+                className={`min-h-[40px] rounded-lg text-xs font-bold transition-colors ${
+                  rosterSheetTab === 'rival'
+                    ? 'bg-rose-500 text-white'
+                    : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                Rival · Opcional ({rivalPlayersCount})
+              </button>
+            </div>
+
+            {rosterSheetTab === 'starters' ? (
+              <div className="space-y-3">
+                {state.squad.length > 0 ? (
+                  <>
+                    <p className="text-[11px] text-slate-400">
+                      Toca a tus jugadores para marcar los 11 titulares que comienzan.
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {state.squad
+                        .slice()
+                        .sort((a, b) => a.number - b.number)
+                        .map((p) => {
+                          const isStarter = starterIdSet.has(p.id);
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => handleToggleStarterPlayer(p.id)}
+                              className={`min-h-[52px] px-2.5 py-2 rounded-xl border text-left flex items-center justify-between gap-2 active:scale-[0.98] transition-colors ${
+                                isStarter
+                                  ? 'bg-emerald-500/20 border-emerald-400 text-white'
+                                  : 'bg-[#090B10] border-white/10 text-slate-300'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold truncate">
+                                  <span className="font-mono text-[#F3D27A] mr-1">#{p.number}</span>
+                                  {p.name}
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  {getPosObj(p.posCode).short}
+                                </div>
+                              </div>
+                              {isStarter && (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-[11px] text-slate-400">
+                      Agrega dorsales y/o nombres de tus titulares (opcional). Puedes dejarlo vacío o completarlo después en Modo DT.
+                    </p>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleAddCustomStarter(
+                          customStarterNumInput ? Number(customStarterNumInput) : null,
+                          customStarterNameInput
+                        );
+                      }}
+                      className="flex items-center gap-1.5"
+                    >
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={99}
+                        placeholder="Nº"
+                        value={customStarterNumInput}
+                        onChange={(e) => setCustomStarterNumInput(e.target.value)}
+                        className="w-16 min-h-[44px] px-2 rounded-xl bg-[#090B10] border border-white/12 font-mono text-sm text-white text-center focus:outline-none focus:border-[#F3D27A]"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Nombre (opcional)"
+                        value={customStarterNameInput}
+                        onChange={(e) => setCustomStarterNameInput(e.target.value)}
+                        className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-[#F3D27A]"
+                      />
+                      <button
+                        type="submit"
+                        className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-[#07080B] text-xs font-extrabold flex items-center gap-1 shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Titular
+                      </button>
+                    </form>
+
+                    {(session.customStarters || []).length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {(session.customStarters || []).map((cs) => (
+                          <span
+                            key={cs.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-400/35 text-xs font-semibold text-white"
+                          >
+                            {formatRivalPlayerTag(cs)}
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveCustomStarter(cs.id)}
+                              className="text-emerald-200 hover:text-white"
+                              aria-label="Quitar titular"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-[11px] text-slate-400">
+                  100% opcional: carga número y nombre, <strong className="text-slate-200">solo número</strong>, o déjalo vacío. Podrás completar los nombres después en Modo DT.
+                </p>
+
+                {/* Add Rival Player Form */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleAddRivalPlayer(
+                      rivalNumInput ? Number(rivalNumInput) : null,
+                      rivalNameInput
+                    );
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    max={99}
+                    placeholder="Nº"
+                    value={rivalNumInput}
+                    onChange={(e) => setRivalNumInput(e.target.value)}
+                    className="w-16 min-h-[44px] px-2 rounded-xl bg-[#090B10] border border-white/12 font-mono text-sm text-white text-center focus:outline-none focus:border-rose-400"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nombre rival (opcional)"
+                    value={rivalNameInput}
+                    onChange={(e) => setRivalNameInput(e.target.value)}
+                    className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-rose-400"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[44px] px-3 rounded-xl bg-rose-500 text-white text-xs font-extrabold flex items-center gap-1 shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    Agregar
+                  </button>
+                </form>
+
+                {/* Quick 1-Tap Rival Dorsals (#1-#23) */}
+                <div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Toque rápido solo por dorsal rival:
+                  </div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {QUICK_DORSAL_NUMBERS.map((num) => {
+                      const already = (session.rivalPlayers || []).some(
+                        (rp) => Number(rp.number) === num
+                      );
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => {
+                            if (already) {
+                              const found = (session.rivalPlayers || []).find(
+                                (rp) => Number(rp.number) === num
+                              );
+                              if (found) handleRemoveRivalPlayer(found.id);
+                            } else {
+                              handleAddRivalPlayer(num, '');
+                            }
+                          }}
+                          className={`min-h-[40px] rounded-xl font-mono text-xs font-extrabold border active:scale-[0.95] ${
+                            already
+                              ? 'bg-rose-500/25 border-rose-400 text-white'
+                              : 'bg-[#090B10] border-white/12 text-slate-300'
+                          }`}
+                        >
+                          #{num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Registered Rival Players List (inline editable name) */}
+                {(session.rivalPlayers || []).length > 0 && (
+                  <div className="space-y-1.5 pt-1 border-t border-white/10">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                      Rivales anotados ({rivalPlayersCount}) — nombre opcional:
+                    </div>
+                    {(session.rivalPlayers || []).map((rp) => (
+                      <div
+                        key={rp.id}
+                        className="flex items-center gap-2 rounded-xl bg-[#090B10] border border-white/10 px-2.5 py-1.5"
+                      >
+                        <span className="font-mono text-xs font-extrabold text-rose-300 w-9 text-center shrink-0">
+                          {rp.number ? `#${rp.number}` : '—'}
+                        </span>
+                        <input
+                          type="text"
+                          value={rp.name || ''}
+                          placeholder="Sin nombre (opcional)"
+                          onChange={(e) => handleUpdateRivalPlayerName(rp.id, e.target.value)}
+                          className="flex-1 min-w-0 bg-transparent text-xs text-white placeholder:text-slate-500 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRivalPlayer(rp.id)}
+                          className="min-w-[34px] min-h-[34px] rounded-lg text-slate-400 hover:text-rose-300 flex items-center justify-center shrink-0"
+                          aria-label="Eliminar jugador rival"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setRosterSheetOpen(false)}
+              className="w-full min-h-[46px] rounded-xl bg-[#C58F24] text-[#07080B] font-display text-sm font-bold"
+            >
+              Listo · Volver al Partido
             </button>
           </div>
         </div>
       )}
 
       {/* ================= BOTTOM SHEET: TARJETAS ================= */}
-      {cardModalType && (
+      {cardModalType && !isMatchFinalized && (
         <div
           className="absolute inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end"
           onClick={() => setCardModalType(null)}
@@ -2394,7 +3235,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
               </div>
             </div>
 
-            {cardTeam === 'En Contra' && (
+            {cardTeam === 'En Contra' ? (
               <div>
                 <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                   Jugador (Opcional)
@@ -2422,6 +3263,35 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
                   />
                 )}
               </div>
+            ) : (
+              <div className="space-y-2">
+                <label className="block text-[11px] font-semibold text-slate-300">
+                  Jugador Rival (Opcional)
+                </label>
+                {(session.rivalPlayers || []).length > 0 && (
+                  <select
+                    value={cardRivalId}
+                    onChange={(e) => setCardRivalId(e.target.value)}
+                    className="w-full min-h-[44px] px-2.5 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white"
+                  >
+                    <option value="">-- Sin elegir / Escribir abajo --</option>
+                    {(session.rivalPlayers || []).map((rp) => (
+                      <option key={rp.id} value={rp.id}>
+                        {formatRivalPlayerTag(rp)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {!cardRivalId && (
+                  <input
+                    type="text"
+                    placeholder="Ej. #9 o #9 Gómez (opcional)"
+                    value={cardRivalManualText}
+                    onChange={(e) => setCardRivalManualText(e.target.value)}
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-[#090B10] border border-white/12 text-xs text-white placeholder:text-slate-500"
+                  />
+                )}
+              </div>
             )}
 
             <div className="grid grid-cols-2 gap-2 pt-1">
@@ -2445,7 +3315,7 @@ export const MobileCoachMatchApp: React.FC<MobileCoachMatchAppProps> = ({
       )}
 
       {/* ================= BOTTOM SHEET: CAMBIO ================= */}
-      {subModalOpen && (
+      {subModalOpen && !isMatchFinalized && (
         <div
           className="absolute inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end"
           onClick={() => setSubModalOpen(false)}

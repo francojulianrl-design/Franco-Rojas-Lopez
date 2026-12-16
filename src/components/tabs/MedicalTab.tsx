@@ -8,22 +8,22 @@ import {
   ClipboardCheck,
   Clock,
   Droplets,
-  ExternalLink,
+  Eye,
   Flame,
   HeartPulse,
+  Lock,
   Minus,
   Moon,
   Pill,
-  Play,
   Plus,
   Scale,
   ShieldAlert,
   Sparkles,
   Stethoscope,
   Utensils,
-  X,
 } from 'lucide-react';
 import {
+  DailyTestBucket,
   KinesioSession,
   MEDICAL_INSTRUMENTS,
   MedicalInstrumentKey,
@@ -31,54 +31,64 @@ import {
   ScheduledMedTest,
   TODAY,
   TeamNutritionPlan,
+  TrainingSession,
   formatShortDateEs,
   getDecemberDateStrip,
   getEffectiveNutritionPlan,
+  getKinesioSessionCompletedAt,
   getNextScheduledDate,
+  getPlayerDailyTestsOverview,
   getScheduleForInstrument,
   getScheduledTestsForDate,
-  getVideoEmbedInfo,
   hasPlayerAnsweredTestOnDate,
+  isKinesioSessionCompletedByPlayer,
 } from '../../data/clubData';
+import { PlayerVideoPreview } from '../PlayerVideoPreview';
 
 interface MedicalTabProps {
   player: Player;
+  groupTrainings: TrainingSession[];
   scheduledMedTests: ScheduledMedTest[];
   groupRecoverySessions: KinesioSession[];
   teamNutritionPlan?: TeamNutritionPlan;
   selectedDate: string;
+  requestedSection?: PlayerMedSection | null;
+  onClearRequestedSection?: () => void;
   onSelectDate: (iso: string) => void;
   onOpenTest: (instrument: MedicalInstrumentKey, dateIso: string) => void;
+  onGoToTraining: () => void;
+  onMarkKinesioComplete: (scope: 'individual' | 'group', sessionId: string) => void;
 }
 
-type PlayerMedSection = 'tests' | 'nutrition' | 'kinesio';
+export type PlayerMedSection = 'tests' | 'nutrition' | 'kinesio';
+type TestStatusFilter = 'all' | 'missing' | 'blocked' | 'completed';
 
 const PLAYER_TEST_GUIDE: Record<
   MedicalInstrumentKey,
   { friendlyTitle: string; friendlyDesc: string; timing: string; iconBg: string }
 > = {
   hooper: {
-    friendlyTitle: '¿Cómo llegas hoy?',
+    friendlyTitle: '¿Cómo dormiste y llegas hoy?',
     friendlyDesc: 'Sueño, energía, ánimo y dolor muscular (4 preguntas rápidas)',
-    timing: 'Antes de entrenar',
+    timing: 'Mañana · Antes de entrenar',
     iconBg: 'bg-sky-50 text-sky-700 border-sky-200/80',
   },
   tqr: {
     friendlyTitle: 'Tu batería de recuperación',
     friendlyDesc: 'Elige del 6 al 20 cuánta energía recuperaste hoy',
-    timing: 'Al iniciar el día',
+    timing: 'Mañana · Al iniciar el día',
     iconBg: 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
   },
   srpe: {
     friendlyTitle: '¿Qué tan duro estuvo el entreno?',
-    friendlyDesc: 'Minutos entrenados y nivel de esfuerzo del 0 al 10',
-    timing: 'Después de entrenar',
+    friendlyDesc: 'Se habilita al completar tus entrenamientos del día',
+    timing: 'Post-Entreno · Al terminar',
     iconBg: 'bg-amber-50 text-amber-700 border-amber-200/80',
   },
   restq36: {
     friendlyTitle: 'Balance de tu semana',
     friendlyDesc: 'Cansancio y presión vs descanso y cosas buenas',
-    timing: 'Control semanal / quincenal',
+    timing: 'Semanal · Control de bienestar',
     iconBg: 'bg-violet-50 text-violet-700 border-violet-200/80',
   },
 };
@@ -146,78 +156,33 @@ function getLatestSummary(player: Player, key: MedicalInstrumentKey): {
   };
 }
 
-const KinesioActivityVideo: React.FC<{ url?: string; title: string }> = ({ url, title }) => {
-  const [open, setOpen] = useState(false);
-  const info = getVideoEmbedInfo(url);
-  if (!info) return null;
 
-  if (info.kind === 'link') {
-    return (
-      <a
-        href={info.original}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-1.5 inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300/70 text-[11px] font-bold text-amber-900 hover:bg-[#0B0D11] hover:text-[#F3D27A] hover:border-[#0B0D11] transition-colors"
-      >
-        <Play className="w-3 h-3 fill-current shrink-0" />
-        <span>Ver video</span>
-        <ExternalLink className="w-3 h-3 shrink-0" />
-      </a>
-    );
-  }
-
-  return (
-    <div className="mt-1.5 space-y-2">
-      <div className="flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-300/70 text-[11px] font-bold text-amber-900 hover:bg-[#0B0D11] hover:text-[#F3D27A] hover:border-[#0B0D11] transition-colors"
-        >
-          {open ? <X className="w-3 h-3 shrink-0" /> : <Play className="w-3 h-3 fill-current shrink-0" />}
-          <span>{open ? 'Ocultar video' : 'Ver video'}</span>
-        </button>
-        <a
-          href={info.original}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-900"
-        >
-          <span>Abrir enlace</span>
-          <ExternalLink className="w-3 h-3" />
-        </a>
-      </div>
-      {open && (
-        <div className="rounded-lg overflow-hidden bg-[#0B0D11] border border-slate-200">
-          {info.kind === 'iframe' ? (
-            <iframe
-              src={info.src}
-              title={`Video: ${title}`}
-              className="w-full aspect-video border-0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <video src={info.src} controls className="w-full max-h-56 bg-black" />
-          )}
-        </div>
-      )}
-    </div>
-  );
-};
 
 export const MedicalTab: React.FC<MedicalTabProps> = ({
   player,
+  groupTrainings,
   scheduledMedTests,
   groupRecoverySessions,
   teamNutritionPlan,
   selectedDate,
+  requestedSection,
+  onClearRequestedSection,
   onSelectDate,
   onOpenTest,
+  onGoToTraining,
+  onMarkKinesioComplete,
 }) => {
   const [section, setSection] = useState<PlayerMedSection>('tests');
+  const [testFilter, setTestFilter] = useState<TestStatusFilter>('all');
+  const [confirmingKinesioId, setConfirmingKinesioId] = useState<string | null>(null);
   const waterStorageKey = `fi_water_${player.id}_${TODAY}`;
+
+  useEffect(() => {
+    if (requestedSection) {
+      setSection(requestedSection);
+      onClearRequestedSection?.();
+    }
+  }, [requestedSection, onClearRequestedSection]);
 
   const [glassesToday, setGlassesToday] = useState<number>(() => {
     try {
@@ -250,31 +215,61 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
   };
 
   const days = getDecemberDateStrip();
-  const scheduledForDate = getScheduledTestsForDate(scheduledMedTests, selectedDate, player.id);
-  const scheduledKeys = new Set(scheduledForDate.map((s) => s.instrument));
-
-  const answeredCount = MEDICAL_INSTRUMENTS.filter((inst) =>
-    hasPlayerAnsweredTestOnDate(player, inst.key, selectedDate)
-  ).length;
-  const totalScheduled = Math.max(scheduledForDate.length, 1);
-  const pendingForDate = scheduledForDate.filter(
-    (s) => !hasPlayerAnsweredTestOnDate(player, s.instrument, selectedDate)
+  const dailyOverview = useMemo(
+    () =>
+      getPlayerDailyTestsOverview(
+        player,
+        groupTrainings,
+        groupRecoverySessions,
+        scheduledMedTests,
+        selectedDate
+      ),
+    [player, groupTrainings, groupRecoverySessions, scheduledMedTests, selectedDate]
   );
-  const answeredScheduled = scheduledForDate.length - pendingForDate.length;
+
+  const scheduledForDate = getScheduledTestsForDate(scheduledMedTests, selectedDate, player.id);
+  const answeredCount = dailyOverview.completedAll.length;
+  const totalScheduled = Math.max(dailyOverview.scheduledCount, 1);
+  const answeredScheduled = dailyOverview.completedScheduled.length;
+  const missingScheduled = dailyOverview.missingScheduled;
+  const blockedScheduled = dailyOverview.blockedScheduled;
+  const pendingForDateCount = missingScheduled.length + blockedScheduled.length;
 
   const progressPct =
-    scheduledForDate.length === 0 ? 100 : Math.round((answeredScheduled / totalScheduled) * 100);
+    dailyOverview.scheduledCount === 0
+      ? 100
+      : Math.round((answeredScheduled / totalScheduled) * 100);
+  const testStatus: 'none' | 'partial' | 'complete' =
+    pendingForDateCount === 0
+      ? 'complete'
+      : answeredScheduled === 0
+        ? 'none'
+        : 'partial';
   const radius = 26;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference - (progressPct / 100) * circumference;
 
   const kinesioForDay = useMemo(
     () => [
-      ...player.kinesioSessions.filter((k) => k.date === selectedDate),
-      ...groupRecoverySessions.filter((k) => k.date === selectedDate),
+      ...player.kinesioSessions
+        .filter((k) => k.date === selectedDate)
+        .map((session) => ({ session, scope: 'individual' as const })),
+      ...groupRecoverySessions
+        .filter((k) => k.date === selectedDate)
+        .map((session) => ({ session, scope: 'group' as const })),
     ],
     [player.kinesioSessions, groupRecoverySessions, selectedDate]
   );
+
+  const filteredTestItems = useMemo(() => {
+    if (testFilter === 'all') return dailyOverview.items;
+    return dailyOverview.items.filter((item) => {
+      if (testFilter === 'completed') return item.bucket === 'completed';
+      if (testFilter === 'missing') return item.bucket === 'missing';
+      if (testFilter === 'blocked') return item.bucket === 'blocked';
+      return true;
+    });
+  }, [dailyOverview.items, testFilter]);
 
   const allKinesioSessions = useMemo(() => {
     const merged = [...player.kinesioSessions, ...groupRecoverySessions];
@@ -306,6 +301,13 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
   const rehabGoal = player.psychology?.rehabAdherence?.weeklyGoal || '';
   const rehabPct = player.psychology?.rehabAdherence?.adherencePct;
 
+  const ringStrokeColor =
+    testStatus === 'complete'
+      ? '#34D399'
+      : testStatus === 'none'
+        ? '#F87171'
+        : '#F59E0B';
+
   return (
     <div className="space-y-4 pb-6">
       {/* Daily Readiness Ring Hero */}
@@ -326,7 +328,7 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
                 cy="32"
                 r={radius}
                 fill="none"
-                stroke={progressPct === 100 ? '#34D399' : '#F3D27A'}
+                stroke={ringStrokeColor}
                 strokeWidth="5"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -350,9 +352,13 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
               Área Médica y Bienestar
             </div>
             <h2 className="font-display text-base font-bold text-white mt-0.5">
-              {pendingForDate.length === 0
-                ? 'Tu ficha está al día'
-                : `Te falta responder ${pendingForDate.length} ${pendingForDate.length === 1 ? 'test' : 'tests'}`}
+              {testStatus === 'complete'
+                ? scheduledForDate.length === 0
+                  ? 'Sin tests pendientes'
+                  : '¡Tests completos!'
+                : testStatus === 'none'
+                  ? 'Sin responder ningún test'
+                  : `Tests a la mitad (${answeredScheduled}/${scheduledForDate.length})`}
             </h2>
             <p className="text-xs text-slate-300 mt-0.5">
               Estado:{' '}
@@ -372,27 +378,195 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
           </div>
         </div>
 
-        {/* Pending Survey Reminder Alert — disappears automatically once all scheduled tests are answered */}
-        {pendingForDate.length > 0 && (
-          <div className="mt-3 pt-3 border-t border-white/10 space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>Pendiente por responder ({formatShortDateEs(selectedDate)}):</span>
+        {/* 3-Column Daily Summary: Completados · Faltantes · Bloqueados */}
+        <div className="mt-3 pt-3 border-t border-white/10 grid grid-cols-3 divide-x divide-white/10 text-center">
+          <button
+            type="button"
+            onClick={() => {
+              setSection('tests');
+              setTestFilter('completed');
+            }}
+            className="px-1 py-0.5 hover:bg-white/5 rounded-lg transition-colors"
+          >
+            <div className="font-mono text-base font-bold text-emerald-300 tabular-nums leading-tight">
+              {dailyOverview.completedAll.length}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {pendingForDate.map((item) => (
+            <div className="text-[10px] font-medium text-slate-300 mt-0.5">Completados</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSection('tests');
+              setTestFilter('missing');
+            }}
+            className="px-1 py-0.5 hover:bg-white/5 rounded-lg transition-colors"
+          >
+            <div
+              className={`font-mono text-base font-bold tabular-nums leading-tight ${
+                missingScheduled.length > 0 ? 'text-amber-300' : 'text-slate-400'
+              }`}
+            >
+              {missingScheduled.length}
+            </div>
+            <div className="text-[10px] font-medium text-slate-300 mt-0.5">Faltantes</div>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setSection('tests');
+              setTestFilter('blocked');
+            }}
+            className="px-1 py-0.5 hover:bg-white/5 rounded-lg transition-colors"
+          >
+            <div
+              className={`font-mono text-base font-bold tabular-nums leading-tight ${
+                dailyOverview.blockedAll.length > 0 ? 'text-[#F3D27A]' : 'text-slate-400'
+              }`}
+            >
+              {dailyOverview.blockedAll.length}
+            </div>
+            <div className="text-[10px] font-medium text-slate-300 mt-0.5">Bloqueados</div>
+          </button>
+        </div>
+
+        {/* 3-State Test Status Alert with explicit Completed / Missing / Blocked lists */}
+        <div
+          className={`mt-3 rounded-xl p-3 border space-y-2.5 ${
+            testStatus === 'complete'
+              ? 'bg-emerald-500/15 border-emerald-400/45'
+              : testStatus === 'none'
+                ? 'bg-rose-500/15 border-rose-400/50'
+                : 'bg-amber-500/15 border-amber-400/50'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className={`flex items-center gap-1.5 text-xs font-bold ${
+                testStatus === 'complete'
+                  ? 'text-emerald-300'
+                  : testStatus === 'none'
+                    ? 'text-rose-300'
+                    : 'text-amber-300'
+              }`}
+            >
+              {testStatus === 'complete' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : testStatus === 'none' ? (
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+              ) : (
+                <Clock className="w-4 h-4 shrink-0" />
+              )}
+              <span>
+                {testStatus === 'complete'
+                  ? scheduledForDate.length === 0
+                    ? `Al día (${formatShortDateEs(selectedDate)})`
+                    : `Completo (${formatShortDateEs(selectedDate)})`
+                  : testStatus === 'none'
+                    ? `Pendiente: 0/${scheduledForDate.length} (${formatShortDateEs(selectedDate)})`
+                    : `En progreso: ${answeredScheduled}/${scheduledForDate.length} (${formatShortDateEs(selectedDate)})`}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] font-bold text-white/90 tabular-nums shrink-0">
+              {progressPct}%
+            </span>
+          </div>
+
+          {scheduledForDate.length > 0 && (
+            <div className="h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  testStatus === 'complete'
+                    ? 'bg-emerald-400'
+                    : testStatus === 'none'
+                      ? 'bg-rose-400'
+                      : 'bg-amber-400'
+                }`}
+                style={{ width: `${testStatus === 'none' ? 6 : progressPct}%` }}
+              />
+            </div>
+          )}
+
+          {/* Explicit breakdown lines: Completados / Faltantes / Bloqueados */}
+          <div className="space-y-1.5 text-[11px] leading-snug pt-0.5">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-emerald-300 font-semibold shrink-0">Completados:</span>
+              <span className="text-slate-100 text-right">
+                {dailyOverview.completedAll.length > 0
+                  ? dailyOverview.completedAll.map((t) => t.shortName).join(' · ')
+                  : 'Ninguno todavía'}
+              </span>
+            </div>
+
+            {missingScheduled.length > 0 && (
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-amber-300 font-semibold shrink-0">Faltan hoy:</span>
+                <span className="text-slate-100 text-right">
+                  {missingScheduled.map((t) => t.shortName).join(' · ')}
+                </span>
+              </div>
+            )}
+
+            {dailyOverview.blockedAll.length > 0 && (
+              <div className="pt-1 border-t border-white/10 space-y-1">
+                {dailyOverview.blockedAll.map((item) => (
+                  <div key={item.instrument} className="space-y-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[#F3D27A] font-semibold inline-flex items-center gap-1 shrink-0">
+                        <Lock className="w-3 h-3 shrink-0" />
+                        Bloqueado ({item.shortName}):
+                      </span>
+                      <span className="text-slate-200 text-right">
+                        {item.availability.missingReasons.length > 0
+                          ? `Falta ${item.availability.missingReasons.join(' + ')}`
+                          : 'Sin entrenamiento ni kinesiología hoy'}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Quick Actions for Missing & Blocked Tests */}
+          {(missingScheduled.length > 0 || dailyOverview.blockedAll.length > 0) && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {missingScheduled.map((item) => (
                 <button
-                  key={item.id}
+                  key={item.instrument}
                   type="button"
                   onClick={() => onOpenTest(item.instrument, selectedDate)}
-                  className="min-h-[36px] px-3 py-1 rounded-lg bg-[#C58F24] hover:bg-[#b5811d] text-[#0B0D11] text-[11px] font-bold transition-colors"
+                  className={`min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                    testStatus === 'none'
+                      ? 'bg-rose-500 hover:bg-rose-400 text-white'
+                      : 'bg-[#C58F24] hover:bg-[#b5811d] text-[#0B0D11]'
+                  }`}
                 >
-                  Responder: {PLAYER_TEST_GUIDE[item.instrument].friendlyTitle}
+                  Responder {item.shortName}
                 </button>
               ))}
+              {dailyOverview.blockedAll.map((item) => {
+                const goKinesio = item.availability.unlockTarget === 'kinesio';
+                return (
+                  <button
+                    key={`blk_${item.instrument}`}
+                    type="button"
+                    onClick={() => {
+                      if (goKinesio) {
+                        setSection('kinesio');
+                      } else {
+                        onGoToTraining();
+                      }
+                    }}
+                    className="min-h-[36px] px-3 py-1 rounded-lg text-[11px] font-bold bg-white/12 hover:bg-white/20 text-[#F3D27A] border border-[#F3D27A]/30 flex items-center gap-1.5 transition-colors"
+                  >
+                    <Lock className="w-3 h-3 shrink-0" />
+                    <span>{goKinesio ? 'Ir a Kinesiología' : 'Ir a Entrenamientos'}</span>
+                  </button>
+                );
+              })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </section>
 
       {/* Simple 3-Discipline Segmented Switcher */}
@@ -414,7 +588,9 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
         ).map((tab) => {
           const Icon = tab.icon;
           const active = section === tab.key;
-          const showPendingDot = tab.key === 'tests' && pendingForDate.length > 0;
+          const showPendingDot = tab.key === 'tests' && pendingForDateCount > 0;
+          const showKinePendingDot =
+            tab.key === 'kinesio' && dailyOverview.dayActivity.kinPending > 0;
           return (
             <button
               key={tab.key}
@@ -432,7 +608,12 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
                 <Icon className="w-4 h-4" />
                 {showPendingDot && (
                   <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-amber-400 text-[#0B0D11] font-mono text-[9px] font-bold flex items-center justify-center">
-                    {pendingForDate.length}
+                    {pendingForDateCount}
+                  </span>
+                )}
+                {showKinePendingDot && (
+                  <span className="absolute -top-1 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#C58F24] text-[#0B0D11] font-mono text-[9px] font-bold flex items-center justify-center">
+                    {dailyOverview.dayActivity.kinPending}
                   </span>
                 )}
               </div>
@@ -507,120 +688,261 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
             </div>
           </section>
 
-          {/* Interactive Medical Questionnaires */}
+          {/* Interactive Medical Questionnaires with Status Filter */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between px-0.5">
               <div>
                 <h3 className="font-display text-sm font-bold text-slate-900 tracking-tight">
-                  Tus Cuestionarios Rápidos
+                  Tests del Día ({formatShortDateEs(selectedDate)})
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Psicología y Bienestar · ayudan al profe a cuidarte mejor
+                  Completados, faltantes y bloqueados por entrenamiento o kinesiología
                 </p>
               </div>
               <ClipboardCheck className="w-4 h-4 text-[#C58F24]" />
             </div>
 
-            <div className="space-y-2.5">
-              {MEDICAL_INSTRUMENTS.map((inst) => {
-                const guide = PLAYER_TEST_GUIDE[inst.key];
-                const answeredOnDate = hasPlayerAnsweredTestOnDate(player, inst.key, selectedDate);
-                const isScheduledToday = scheduledKeys.has(inst.key);
-                const scheduleRule = getScheduleForInstrument(scheduledMedTests, inst.key, player.id);
-                const activeFreq = scheduleRule?.frequency || inst.defaultFrequency;
-                const nextDueIso = scheduleRule
-                  ? getNextScheduledDate(scheduleRule, selectedDate)
-                  : selectedDate;
-                const summary = getLatestSummary(player, inst.key);
-                const toneColor =
-                  summary.tone === 'good'
-                    ? 'text-emerald-700'
-                    : summary.tone === 'warn'
-                      ? 'text-amber-700'
-                      : summary.tone === 'alert'
-                        ? 'text-rose-700'
-                        : 'text-slate-500';
-
+            {/* Interactive Segmented Status Filter */}
+            <div
+              role="tablist"
+              aria-label="Filtrar tests del día"
+              className="grid grid-cols-4 gap-1 bg-slate-200/75 p-1 rounded-xl"
+            >
+              {(
+                [
+                  { key: 'all', label: 'Todos', count: dailyOverview.items.length },
+                  { key: 'missing', label: 'Faltan', count: dailyOverview.missingAll.length },
+                  { key: 'blocked', label: 'Bloq.', count: dailyOverview.blockedAll.length },
+                  { key: 'completed', label: 'Listos', count: dailyOverview.completedAll.length },
+                ] as { key: TestStatusFilter; label: string; count: number }[]
+              ).map((tab) => {
+                const active = testFilter === tab.key;
                 return (
-                  <article
-                    key={inst.key}
-                    className="rounded-2xl bg-white border border-slate-200 p-4 space-y-3"
+                  <button
+                    key={tab.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setTestFilter(tab.key)}
+                    className={`min-h-[36px] rounded-lg px-1.5 py-1 text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div
-                          className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${guide.iconBg}`}
-                        >
-                          {renderInstrumentIcon(inst.key)}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
-                            <span className="text-[#9A6B16]">{guide.timing}</span>
-                            <span className="text-slate-300" aria-hidden="true">
-                              ·
-                            </span>
-                            {answeredOnDate ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700">
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                Respondido
-                              </span>
-                            ) : isScheduledToday ? (
-                              <span className="inline-flex items-center gap-1 text-amber-700">
-                                <Clock className="w-3.5 h-3.5 shrink-0" />
-                                Pendiente
-                              </span>
-                            ) : (
-                              <span className="text-slate-500">
-                                Próximo: {formatShortDateEs(nextDueIso)}
-                              </span>
-                            )}
-                          </div>
-                          <h4 className="font-display text-base font-bold text-slate-900 mt-0.5 leading-snug">
-                            {guide.friendlyTitle}
-                          </h4>
-                          <p className="text-xs text-slate-600 mt-0.5 leading-snug">
-                            {guide.friendlyDesc}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                          {summary.value}
-                        </div>
-                        <div className={`text-[10px] font-medium ${toneColor}`}>
-                          {summary.meta || activeFreq}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                      <div className="min-w-0">
-                        <div className={`text-xs font-medium truncate ${toneColor}`}>
-                          {summary.interpretation}
-                        </div>
-                        <div className="text-[10px] text-slate-400">
-                          {inst.name} · {activeFreq}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onOpenTest(inst.key, selectedDate)}
-                        className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
-                          answeredOnDate
-                            ? 'bg-slate-100 text-slate-800 hover:bg-slate-200 border border-slate-200'
-                            : isScheduledToday
-                              ? 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
-                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
-                        }`}
-                      >
-                        {answeredOnDate ? 'Cambiar' : isScheduledToday ? 'Responder' : 'Completar'}
-                      </button>
-                    </div>
-                  </article>
+                    <span>{tab.label}</span>
+                    <span className="font-mono text-[10px] tabular-nums opacity-75">
+                      {tab.count}
+                    </span>
+                  </button>
                 );
               })}
             </div>
+
+            {filteredTestItems.length === 0 ? (
+              <div className="rounded-2xl bg-white border border-slate-200 p-4 text-center space-y-1">
+                <div className="text-xs font-semibold text-slate-700">
+                  {testFilter === 'missing'
+                    ? 'No tienes tests faltantes disponibles para esta fecha.'
+                    : testFilter === 'blocked'
+                      ? 'No tienes tests bloqueados en esta fecha.'
+                      : 'Aún no has completado tests en esta fecha.'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTestFilter('all')}
+                  className="text-[11px] font-semibold text-[#9A6B16] hover:underline pt-0.5"
+                >
+                  Ver todos los tests
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredTestItems.map((item) => {
+                  const inst = MEDICAL_INSTRUMENTS.find((i) => i.key === item.instrument)!;
+                  const guide = PLAYER_TEST_GUIDE[inst.key];
+                  const avail = item.availability;
+                  const bucket: DailyTestBucket = item.bucket;
+                  const answeredOnDate = bucket === 'completed';
+                  const lockedUntilTraining = bucket === 'blocked';
+                  const isScheduledToday = item.scheduledToday;
+                  const scheduleRule = getScheduleForInstrument(
+                    scheduledMedTests,
+                    inst.key,
+                    player.id
+                  );
+                  const activeFreq = scheduleRule?.frequency || inst.defaultFrequency;
+                  const nextDueIso = scheduleRule
+                    ? getNextScheduledDate(scheduleRule, selectedDate)
+                    : selectedDate;
+                  const summary = getLatestSummary(player, inst.key);
+                  const toneColor =
+                    summary.tone === 'good'
+                      ? 'text-emerald-700'
+                      : summary.tone === 'warn'
+                        ? 'text-amber-700'
+                        : summary.tone === 'alert'
+                          ? 'text-rose-700'
+                          : 'text-slate-500';
+                  const goKinesio = avail.unlockTarget === 'kinesio';
+                  const pendingTitles = avail.dayProgress?.pendingSessionTitles || [];
+
+                  return (
+                    <article
+                      key={inst.key}
+                      className={`rounded-2xl bg-white border p-4 space-y-3 ${
+                        answeredOnDate
+                          ? 'border-emerald-200'
+                          : lockedUntilTraining
+                            ? 'border-slate-200/90 bg-slate-50/60'
+                            : bucket === 'missing'
+                              ? 'border-amber-300/80'
+                              : 'border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <div
+                            className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${guide.iconBg}`}
+                          >
+                            {renderInstrumentIcon(inst.key)}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
+                              <span className="text-[#9A6B16]">{guide.timing}</span>
+                              <span className="text-slate-300" aria-hidden="true">
+                                ·
+                              </span>
+                              {answeredOnDate ? (
+                                <span className="inline-flex items-center gap-1 text-emerald-700">
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  Completado · Solo lectura
+                                </span>
+                              ) : lockedUntilTraining ? (
+                                <span className="inline-flex items-center gap-1 text-slate-700">
+                                  <Lock className="w-3 h-3 shrink-0 text-amber-700" />
+                                  Bloqueado
+                                </span>
+                              ) : isScheduledToday ? (
+                                <span className="inline-flex items-center gap-1 text-amber-700">
+                                  <Clock className="w-3.5 h-3.5 shrink-0" />
+                                  Faltante hoy · Disponible
+                                </span>
+                              ) : (
+                                <span className="text-slate-500">
+                                  Próximo: {formatShortDateEs(nextDueIso)}
+                                </span>
+                              )}
+                            </div>
+                            <h4 className="font-display text-base font-bold text-slate-900 mt-0.5 leading-snug">
+                              {guide.friendlyTitle}
+                            </h4>
+                            <p className="text-xs text-slate-600 mt-0.5 leading-snug">
+                              {guide.friendlyDesc}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                            {summary.value}
+                          </div>
+                          <div className={`text-[10px] font-medium ${toneColor}`}>
+                            {summary.meta || activeFreq}
+                          </div>
+                        </div>
+                      </div>
+
+                      {lockedUntilTraining && pendingTitles.length > 0 && (
+                        <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 px-3 py-2 space-y-1">
+                          <div className="text-[11px] font-bold text-amber-950">
+                            Pendiente para desbloquear este test:
+                          </div>
+                          <ul className="space-y-0.5 text-[11px] text-amber-900">
+                            {pendingTitles.map((pt, idx) => (
+                              <li key={idx} className="flex items-center gap-1.5">
+                                <span className="font-semibold">{pt.label}:</span>
+                                <span className="truncate">{pt.title}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                        <div className="min-w-0">
+                          <div
+                            className={`text-xs font-medium ${
+                              lockedUntilTraining
+                                ? 'text-amber-900 leading-snug'
+                                : `truncate ${toneColor}`
+                            }`}
+                          >
+                            {lockedUntilTraining ? avail.reason : summary.interpretation}
+                          </div>
+                          <div className="text-[10px] text-slate-400">
+                            {answeredOnDate
+                              ? `${inst.name} · Enviado (no modificable)`
+                              : `${inst.name} · ${activeFreq}`}
+                          </div>
+                        </div>
+                        {lockedUntilTraining ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {avail.dayProgress &&
+                              avail.dayProgress.kinPending > 0 &&
+                              (avail.dayProgress.indPending > 0 ||
+                                avail.dayProgress.grpPending > 0) && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSection('kinesio')}
+                                  className="min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold whitespace-nowrap bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 transition-colors"
+                                >
+                                  Kine
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (goKinesio) {
+                                  setSection('kinesio');
+                                } else {
+                                  onGoToTraining();
+                                }
+                              }}
+                              className="min-h-[44px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 flex items-center gap-1.5 transition-colors"
+                            >
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{goKinesio ? 'Ir a Kine' : 'Ir a Entreno'}</span>
+                            </button>
+                          </div>
+                        ) : answeredOnDate ? (
+                          <button
+                            type="button"
+                            onClick={() => onOpenTest(inst.key, selectedDate)}
+                            className="min-h-[44px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center gap-1.5 transition-colors"
+                          >
+                            <Eye className="w-3.5 h-3.5 shrink-0" />
+                            <span>Ver enviado</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenTest(inst.key, selectedDate)}
+                            className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-colors ${
+                              isScheduledToday
+                                ? 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
+                            }`}
+                          >
+                            {isScheduledToday ? 'Responder' : 'Completar'}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           {/* Simple Player Focus Routine Card (No confidential staff notes) */}
@@ -916,68 +1238,146 @@ export const MedicalTab: React.FC<MedicalTabProps> = ({
 
             {kinesioForDay.length > 0 ? (
               <div className="space-y-3">
-                {kinesioForDay.map((ks) => (
-                  <div
-                    key={ks.id}
-                    className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5"
-                  >
-                    <div>
-                      <div className="text-[11px] font-semibold text-[#9A6B16]">
-                        {ks.phase} · {ks.turn}
-                      </div>
-                      <div className="text-xs font-bold text-slate-900 mt-0.5">{ks.title}</div>
-                      <div className="text-[11px] text-slate-500">{ks.kinesiologist}</div>
-                    </div>
+                {kinesioForDay.map(({ session: ks, scope }) => {
+                  const isCompleted = isKinesioSessionCompletedByPlayer(
+                    ks,
+                    scope,
+                    player.id,
+                    groupTrainings
+                  );
+                  const completedAt = getKinesioSessionCompletedAt(
+                    ks,
+                    scope,
+                    player.id,
+                    groupTrainings
+                  );
+                  const confirmKey = `${scope}_${ks.id}`;
+                  const isConfirming = confirmingKinesioId === confirmKey;
 
-                    {/* Visual EVA Pain Pre -> Post comparison */}
-                    <div className="rounded-lg bg-white border border-slate-200 p-2.5">
-                      <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1.5">
-                        <span>Dolor percibido (EVA 0–10)</span>
-                        <span className="font-mono font-bold text-slate-900 tabular-nums">
-                          Pre {ks.painPre} → Post {ks.painPost}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full bg-amber-500 rounded-full"
-                            style={{ width: `${ks.painPre * 10}%` }}
-                          />
+                  return (
+                    <div
+                      key={confirmKey}
+                      className={`rounded-xl border p-3 space-y-2.5 ${
+                        isCompleted
+                          ? 'bg-emerald-50/40 border-emerald-200'
+                          : 'bg-slate-50 border-slate-200/80'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-semibold text-[#9A6B16]">
+                            {scope === 'group' ? 'Recuperación Grupal' : 'Kinesiología Individual'} · {ks.phase} · {ks.turn}
+                          </div>
+                          <div className="text-xs font-bold text-slate-900 mt-0.5">{ks.title}</div>
+                          <div className="text-[11px] text-slate-500">{ks.kinesiologist}</div>
                         </div>
-                        <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
-                          <div
-                            className="h-full bg-emerald-600 rounded-full"
-                            style={{ width: `${ks.painPost * 10}%` }}
-                          />
-                        </div>
+                        {isCompleted && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Completada
+                          </span>
+                        )}
                       </div>
-                    </div>
 
-                    <ul className="space-y-2">
-                      {ks.activities.map((act, i) => (
-                        <li
-                          key={i}
-                          className="text-xs text-slate-700 rounded-lg bg-white border border-slate-200/70 p-2.5"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <span className="min-w-0">
-                              <span className="font-semibold text-slate-900">{act.exercise}</span>
-                              {act.description && (
-                                <span className="block text-[11px] text-slate-500 mt-0.5">
-                                  {act.description}
-                                </span>
-                              )}
+                      {/* Visual EVA Pain Pre -> Post comparison */}
+                      <div className="rounded-lg bg-white border border-slate-200 p-2.5">
+                        <div className="flex items-center justify-between text-[11px] text-slate-600 mb-1.5">
+                          <span>Dolor percibido (EVA 0–10)</span>
+                          <span className="font-mono font-bold text-slate-900 tabular-nums">
+                            Pre {ks.painPre} → Post {ks.painPost}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-amber-500 rounded-full"
+                              style={{ width: `${ks.painPre * 10}%` }}
+                            />
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full bg-emerald-600 rounded-full"
+                              style={{ width: `${ks.painPost * 10}%` }}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <ul className="space-y-2">
+                        {ks.activities.map((act, i) => (
+                          <li
+                            key={i}
+                            className="text-xs text-slate-700 rounded-lg bg-white border border-slate-200/70 p-2.5"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="min-w-0">
+                                <span className="font-semibold text-slate-900">{act.exercise}</span>
+                                {act.description && (
+                                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                                    {act.description}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="font-mono text-[11px] font-semibold text-slate-700 shrink-0 tabular-nums">
+                                {act.measureValue}
+                              </span>
+                            </div>
+                            <PlayerVideoPreview url={act.videoUrl} title={act.exercise} compact />
+                          </li>
+                        ))}
+                      </ul>
+
+                      {/* Irreversible Kinesiology Session Completion Control */}
+                      <div className="pt-2 border-t border-slate-200/70">
+                        {isCompleted ? (
+                          <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-800">
+                            <span className="inline-flex items-center gap-1.5 font-semibold">
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              Sesión completada{completedAt ? ` (${formatShortDateEs(completedAt)})` : ''} · Solo lectura
                             </span>
-                            <span className="font-mono text-[11px] font-semibold text-slate-700 shrink-0 tabular-nums">
-                              {act.measureValue}
+                            <span className="text-[10px] text-slate-500">
+                              Ejercicios y videos visibles
                             </span>
                           </div>
-                          <KinesioActivityVideo url={act.videoUrl} title={act.exercise} />
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+                        ) : isConfirming ? (
+                          <div className="rounded-xl bg-amber-50 border border-amber-300 p-2.5 space-y-2">
+                            <p className="text-[11px] text-amber-950 leading-snug">
+                              ¿Confirmar que completaste esta sesión de kinesiología? No podrás cambiarla después, pero seguirás viendo los ejercicios y videos.
+                            </p>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setConfirmingKinesioId(null)}
+                                className="min-h-[40px] px-3 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                Cancelar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmingKinesioId(null);
+                                  onMarkKinesioComplete(scope, ks.id);
+                                }}
+                                className="flex-1 min-h-[40px] px-3 rounded-lg bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800 text-xs font-bold"
+                              >
+                                Sí, confirmar completada
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmingKinesioId(confirmKey)}
+                            className="w-full min-h-[44px] px-4 rounded-xl bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>Marcar sesión de kinesiología completada</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div className="rounded-xl bg-slate-50 border border-slate-200/70 p-4 text-center">

@@ -1,22 +1,32 @@
 const STORAGE_KEY = 'fm24_coach_suite_v7_clean';
+const MULTI_STORAGE_KEY = 'fm24_multi_workspaces_v1';
 const LEGACY_STORAGE_KEYS = ['fm24_coach_suite_v6', 'futbol_in_mobile_player_v1', 'futbol_in_mobile_v1'];
 const SESSION_USER_KEY = 'tactiq_active_user_id_v1';
+const SESSION_WORKSPACE_KEY = 'tactiq_active_workspace_id_v1';
+const SESSION_SUPERADMIN_KEY = 'tactiq_is_superadmin_v1';
+const DEFAULT_CLUB_ID = 'mi-club-fc';
+const SOLO_WORKSPACE_ID = 'solo-players';
 const TODAY = '2026-12-09';
 
-// ===== ROLES Y PERMISOS DE ACCESO (1 ÚNICO ADMINISTRADOR: DT) =====
+// ===== ROLES Y PERMISOS DE ACCESO (SUPER ADMIN GLOBAL + DT POR PLANTEL) =====
 const ROLE_PERMISSIONS = {
-  'DT':               { readOnly: false, isPlayer: false, canManageAccounts: true,  label: 'DT' },
-  'Ayudante Técnico': { readOnly: false, isPlayer: false, canManageAccounts: false, label: 'Ayudante Técnico' },
-  'Preparador Físico':{ readOnly: false, isPlayer: false, canManageAccounts: false, label: 'Preparador Físico' },
-  'Kinesiólogo':      { readOnly: false, isPlayer: false, canManageAccounts: false, label: 'Kinesiólogo' },
-  'Presidente':       { readOnly: true,  isPlayer: false, canManageAccounts: false, label: 'Presidente' },
-  'Directivo':        { readOnly: true,  isPlayer: false, canManageAccounts: false, label: 'Directivo' },
-  'Jugador':          { readOnly: true,  isPlayer: true,  canManageAccounts: false, label: 'Jugador' }
+  'SuperAdmin':       { readOnly: false, isPlayer: false, canManageAccounts: true,  isSuperAdmin: true,  label: 'Admin Global' },
+  'DT':               { readOnly: false, isPlayer: false, canManageAccounts: true,  isSuperAdmin: false, label: 'DT' },
+  'Ayudante Técnico': { readOnly: false, isPlayer: false, canManageAccounts: false, isSuperAdmin: false, label: 'Ayudante Técnico' },
+  'Preparador Físico':{ readOnly: false, isPlayer: false, canManageAccounts: false, isSuperAdmin: false, label: 'Preparador Físico' },
+  'Kinesiólogo':      { readOnly: false, isPlayer: false, canManageAccounts: false, isSuperAdmin: false, label: 'Kinesiólogo' },
+  'Presidente':       { readOnly: true,  isPlayer: false, canManageAccounts: false, isSuperAdmin: false, label: 'Presidente' },
+  'Directivo':        { readOnly: true,  isPlayer: false, canManageAccounts: false, isSuperAdmin: false, label: 'Directivo' },
+  'Jugador':          { readOnly: true,  isPlayer: true,  canManageAccounts: false, isSuperAdmin: false, label: 'Jugador' }
 };
 
-function createDefaultAccounts() {
+function createDefaultSuperAdmin() {
+  return { id: 'acc_superadmin', fullName: 'Franco R López', role: 'SuperAdmin', playerId: null, password: '1902', active: true };
+}
+
+function createDefaultAccounts(dtName = 'Franco R López', dtPassword = '1902') {
   return [
-    { id: 'acc_dt', fullName: 'Franco R López', role: 'DT', playerId: null, password: '1902', active: true }
+    { id: 'acc_dt', fullName: dtName, role: 'DT', playerId: null, password: dtPassword, active: true }
   ];
 }
 
@@ -1364,74 +1374,70 @@ function createDefaultLiveAnalysis() {
   };
 }
 
-let appState = loadState();
-function loadState() {
-  try {
-    localStorage.removeItem(SESSION_USER_KEY);
-    LEGACY_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
-  } catch (e) {}
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed.squad)) parsed.squad = [];
-      if (!Array.isArray(parsed.messages)) parsed.messages = [];
-      if (!parsed.tactics) parsed.tactics = createDefaultTactics();
-      if (!parsed.tactics.instructions) parsed.tactics.instructions = createDefaultTactics().instructions;
-      if (!Array.isArray(parsed.scheduledMatches)) parsed.scheduledMatches = [];
-      if (!Array.isArray(parsed.playedMatches)) parsed.playedMatches = [];
-      if (!parsed.liveAnalysis) parsed.liveAnalysis = createDefaultLiveAnalysis();
-      if (!parsed.liveAnalysis.recordMode) parsed.liveAnalysis.recordMode = 'analyzed';
-      if (!parsed.liveAnalysis.basicData) parsed.liveAnalysis.basicData = createDefaultBasicData();
-      if (!parsed.liveAnalysis.dir1T) parsed.liveAnalysis.dir1T = 'right';
-      if (!Array.isArray(parsed.groupTrainings)) parsed.groupTrainings = [];
-      if (!parsed.weekStyles) parsed.weekStyles = {};
-      if (!Array.isArray(parsed.competitions)) parsed.competitions = [];
-      if (!Array.isArray(parsed.groupRecoverySessions)) parsed.groupRecoverySessions = [];
-      if (!Array.isArray(parsed.scheduledMedTests)) parsed.scheduledMedTests = createDefaultScheduledMedTests();
-      if (!Array.isArray(parsed.scheduledPhysicalTests)) parsed.scheduledPhysicalTests = [];
-      if (!parsed.teamNutritionPlan) parsed.teamNutritionPlan = createDefaultTeamNutritionPlan();
-      if (!parsed.accounts || !parsed.accounts.length) parsed.accounts = createDefaultAccounts();
-      let foundDt = false;
-      parsed.accounts.forEach(a => {
-        if (a.role === 'DT') {
-          if (!foundDt) { foundDt = true; a.active = true; }
-          else a.role = 'Ayudante Técnico';
-        }
-      });
-      if (!foundDt) {
-        parsed.accounts.unshift(createDefaultAccounts()[0]);
-      }
-      parsed.liveAnalysis.running = false;
-      (parsed.squad || []).forEach(p => {
-        if (p.roleCP) p.roleCP = normalizeRoleName(p.roleCP, p.posCode);
-        if (p.roleSP) p.roleSP = normalizeRoleName(p.roleSP, p.posCode);
-        if (p.phone === undefined) p.phone = '';
-        if (!p.availability) p.availability = { status: 'Disponible', reason: '', until: '', note: '' };
-        if (!p.trainingProfile) p.trainingProfile = { workload: isPlayerAvailable(p) ? 'Media' : 'Descarga', objective: 'Mantenimiento físico y táctico', notes: '' };
-        if (!p.individualTrainings) p.individualTrainings = [];
-        ensurePlayerMedicalData(p);
-        if (!p.photo || (p.photo.startsWith('data:image/svg+xml') && !p.photo.includes('data-fi-avatar="v1"'))) {
-          p.photo = makeAvatar(p.name, p.number);
-        }
-      });
-      const normalizeSlotList = (slots) => {
-        (slots || []).forEach(s => {
-          if (s && s.role) s.role = normalizeRoleName(s.role, s.pos);
-        });
-      };
-      normalizeSlotList(parsed.tactics?.cpSlots);
-      normalizeSlotList(parsed.tactics?.spSlots);
-      (parsed.playedMatches || []).forEach(m => {
-        normalizeSlotList(m?.cpSlots);
-        normalizeSlotList(m?.spSlots);
-      });
-      normalizeSlotList(parsed.liveAnalysis?.submittedCpSlots);
-      normalizeSlotList(parsed.liveAnalysis?.submittedSpSlots);
-      return parsed;
+function normalizeWorkspaceData(parsed, mode = 'team', fallbackDtName = 'Franco R López', fallbackDtPass = '1902') {
+  const data = parsed && typeof parsed === 'object' ? parsed : {};
+  if (!Array.isArray(data.squad)) data.squad = [];
+  if (!Array.isArray(data.messages)) data.messages = [];
+  if (!data.tactics) data.tactics = createDefaultTactics();
+  if (!data.tactics.instructions) data.tactics.instructions = createDefaultTactics().instructions;
+  if (!Array.isArray(data.scheduledMatches)) data.scheduledMatches = [];
+  if (!Array.isArray(data.playedMatches)) data.playedMatches = [];
+  if (!data.liveAnalysis) data.liveAnalysis = createDefaultLiveAnalysis();
+  if (!data.liveAnalysis.recordMode) data.liveAnalysis.recordMode = 'analyzed';
+  if (!data.liveAnalysis.basicData) data.liveAnalysis.basicData = createDefaultBasicData();
+  if (!data.liveAnalysis.dir1T) data.liveAnalysis.dir1T = 'right';
+  if (!Array.isArray(data.groupTrainings)) data.groupTrainings = [];
+  if (!data.weekStyles) data.weekStyles = {};
+  if (!Array.isArray(data.competitions)) data.competitions = [];
+  if (!Array.isArray(data.groupRecoverySessions)) data.groupRecoverySessions = [];
+  if (!Array.isArray(data.scheduledMedTests)) data.scheduledMedTests = createDefaultScheduledMedTests();
+  if (!Array.isArray(data.scheduledPhysicalTests)) data.scheduledPhysicalTests = [];
+  if (!data.teamNutritionPlan) data.teamNutritionPlan = createDefaultTeamNutritionPlan();
+  if (!Array.isArray(data.accounts) || !data.accounts.length) {
+    data.accounts = createDefaultAccounts(fallbackDtName, fallbackDtPass);
+  }
+  let foundDt = false;
+  data.accounts.forEach(a => {
+    if (a.role === 'DT') {
+      if (!foundDt) { foundDt = true; a.active = true; }
+      else a.role = 'Ayudante Técnico';
     }
-  } catch (e) {}
-  return {
+  });
+  if (!foundDt) {
+    data.accounts.unshift(createDefaultAccounts(fallbackDtName, fallbackDtPass)[0]);
+  }
+  data.liveAnalysis.running = false;
+  (data.squad || []).forEach(p => {
+    p.playerMode = mode === 'solo' ? 'solo' : 'team';
+    if (p.roleCP) p.roleCP = normalizeRoleName(p.roleCP, p.posCode);
+    if (p.roleSP) p.roleSP = normalizeRoleName(p.roleSP, p.posCode);
+    if (p.phone === undefined) p.phone = '';
+    if (!p.availability) p.availability = { status: 'Disponible', reason: '', until: '', note: '' };
+    if (!p.trainingProfile) p.trainingProfile = { workload: isPlayerAvailable(p) ? 'Media' : 'Descarga', objective: 'Mantenimiento físico y táctico', notes: '' };
+    if (!p.individualTrainings) p.individualTrainings = [];
+    ensurePlayerMedicalData(p);
+    if (!p.photo || (p.photo.startsWith('data:image/svg+xml') && !p.photo.includes('data-fi-avatar="v1"'))) {
+      p.photo = makeAvatar(p.name, p.number);
+    }
+  });
+  const normalizeSlotList = (slots) => {
+    (slots || []).forEach(s => {
+      if (s && s.role) s.role = normalizeRoleName(s.role, s.pos);
+    });
+  };
+  normalizeSlotList(data.tactics?.cpSlots);
+  normalizeSlotList(data.tactics?.spSlots);
+  (data.playedMatches || []).forEach(m => {
+    normalizeSlotList(m?.cpSlots);
+    normalizeSlotList(m?.spSlots);
+  });
+  normalizeSlotList(data.liveAnalysis?.submittedCpSlots);
+  normalizeSlotList(data.liveAnalysis?.submittedSpSlots);
+  return data;
+}
+
+function createEmptyWorkspaceData(dtFullName = 'Franco R López', dtPassword = '1902', mode = 'team') {
+  return normalizeWorkspaceData({
     squad: [],
     messages: [],
     tactics: createDefaultTactics(),
@@ -1445,15 +1451,256 @@ function loadState() {
     scheduledMedTests: createDefaultScheduledMedTests(),
     scheduledPhysicalTests: [],
     teamNutritionPlan: createDefaultTeamNutritionPlan(),
-    accounts: createDefaultAccounts()
-  };
+    accounts: createDefaultAccounts(dtFullName, dtPassword)
+  }, mode, dtFullName, dtPassword);
+}
+
+function makeWorkspaceId(name) {
+  const slug = String(name || 'club')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 18) || 'club';
+  return `club_${slug}_${String(Date.now()).slice(-4)}`;
+}
+
+function loadWorkspaceStore() {
+  try {
+    localStorage.removeItem(SESSION_USER_KEY);
+    LEGACY_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+
+  let store = null;
+  try {
+    const rawMulti = localStorage.getItem(MULTI_STORAGE_KEY);
+    if (rawMulti) {
+      const parsed = JSON.parse(rawMulti);
+      if (parsed && parsed.workspaces && typeof parsed.workspaces === 'object') {
+        store = parsed;
+      }
+    }
+  } catch (e) {}
+
+  if (!store) {
+    // Auto-migrate existing single-club data into DEFAULT_CLUB_ID without losing anything
+    let legacyData = null;
+    try {
+      const rawSingle = localStorage.getItem(STORAGE_KEY);
+      if (rawSingle) legacyData = JSON.parse(rawSingle);
+    } catch (e) {}
+
+    const migratedData = legacyData
+      ? normalizeWorkspaceData(legacyData, 'team')
+      : createEmptyWorkspaceData('Franco R López', '1902', 'team');
+    const primaryDt = (migratedData.accounts || []).find(a => a.role === 'DT');
+
+    store = {
+      version: 1,
+      superAdmin: createDefaultSuperAdmin(),
+      activeWorkspaceId: DEFAULT_CLUB_ID,
+      workspaces: {
+        [DEFAULT_CLUB_ID]: {
+          id: DEFAULT_CLUB_ID,
+          mode: 'team',
+          clubName: legacyData?.clubName || 'Plantel Principal',
+          clubCrest: legacyData?.clubCrest || '',
+          dtName: primaryDt ? primaryDt.fullName : 'Franco R López',
+          createdAt: TODAY,
+          data: migratedData
+        },
+        [SOLO_WORKSPACE_ID]: {
+          id: SOLO_WORKSPACE_ID,
+          mode: 'solo',
+          clubName: 'Jugadores Individuales',
+          clubCrest: '',
+          dtName: 'Franco R López',
+          createdAt: TODAY,
+          data: createEmptyWorkspaceData('Franco R López', '1902', 'solo')
+        }
+      }
+    };
+  }
+
+  // Ensure superAdmin & solo-players folder always exist and every workspace is normalized
+  if (!store.superAdmin || !store.superAdmin.fullName) {
+    store.superAdmin = createDefaultSuperAdmin();
+  }
+  store.superAdmin.role = 'SuperAdmin';
+  store.superAdmin.active = true;
+
+  if (!store.workspaces[SOLO_WORKSPACE_ID]) {
+    store.workspaces[SOLO_WORKSPACE_ID] = {
+      id: SOLO_WORKSPACE_ID,
+      mode: 'solo',
+      clubName: 'Jugadores Individuales',
+      clubCrest: '',
+      dtName: store.superAdmin.fullName,
+      createdAt: TODAY,
+      data: createEmptyWorkspaceData(store.superAdmin.fullName, store.superAdmin.password, 'solo')
+    };
+  }
+
+  Object.keys(store.workspaces).forEach(wsId => {
+    const ws = store.workspaces[wsId];
+    if (!ws) return;
+    ws.id = wsId;
+    ws.mode = wsId === SOLO_WORKSPACE_ID ? 'solo' : (ws.mode === 'solo' ? 'solo' : 'team');
+    ws.clubName = String(ws.clubName || (ws.mode === 'solo' ? 'Jugadores Individuales' : 'Plantel Sin Nombre')).trim();
+    ws.clubCrest = typeof ws.clubCrest === 'string' ? ws.clubCrest : '';
+    ws.data = normalizeWorkspaceData(ws.data, ws.mode, ws.dtName || store.superAdmin.fullName, '1902');
+    const dtAcc = (ws.data.accounts || []).find(a => a.role === 'DT');
+    ws.dtName = ws.mode === 'solo' ? store.superAdmin.fullName : (dtAcc ? dtAcc.fullName : (ws.dtName || 'Director Técnico'));
+    ws.data.clubId = ws.id;
+    ws.data.workspaceMode = ws.mode;
+    ws.data.clubName = ws.clubName;
+    ws.data.clubCrest = ws.clubCrest;
+  });
+
+  const savedSessionWs = sessionStorage.getItem(SESSION_WORKSPACE_KEY);
+  if (savedSessionWs && store.workspaces[savedSessionWs]) {
+    store.activeWorkspaceId = savedSessionWs;
+  } else if (!store.activeWorkspaceId || !store.workspaces[store.activeWorkspaceId]) {
+    const firstTeam = Object.values(store.workspaces).find(w => w.mode === 'team');
+    store.activeWorkspaceId = firstTeam ? firstTeam.id : SOLO_WORKSPACE_ID;
+  }
+
+  return store;
+}
+
+let workspaceStore = loadWorkspaceStore();
+let appState = workspaceStore.workspaces[workspaceStore.activeWorkspaceId].data;
+
+function getActiveWorkspace() {
+  return workspaceStore.workspaces[workspaceStore.activeWorkspaceId] || workspaceStore.workspaces[SOLO_WORKSPACE_ID];
+}
+
+function getTeamWorkspaces() {
+  return Object.values(workspaceStore.workspaces).filter(w => w && w.mode === 'team');
+}
+
+function getSoloWorkspace() {
+  return workspaceStore.workspaces[SOLO_WORKSPACE_ID];
+}
+
+function isSoloWorkspace() {
+  return getActiveWorkspace()?.mode === 'solo';
+}
+
+function isSuperAdminSession() {
+  return sessionStorage.getItem(SESSION_SUPERADMIN_KEY) === '1';
+}
+
+function saveWorkspaceStore() {
+  const ws = getActiveWorkspace();
+  if (ws && appState) {
+    appState.clubId = ws.id;
+    appState.workspaceMode = ws.mode;
+    appState.clubName = ws.clubName;
+    appState.clubCrest = ws.clubCrest || '';
+    ws.data = appState;
+    const dtAcc = (appState.accounts || []).find(a => a.role === 'DT');
+    if (ws.mode === 'team' && dtAcc) ws.dtName = dtAcc.fullName;
+  }
+  try {
+    localStorage.setItem(MULTI_STORAGE_KEY, JSON.stringify(workspaceStore));
+    if (appState) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    }
+  } catch (e) {}
 }
 
 function saveState() {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch (e) {}
+  saveWorkspaceStore();
+}
+
+function switchActiveWorkspace(workspaceId) {
+  if (!workspaceStore.workspaces[workspaceId]) return null;
+  saveWorkspaceStore();
+  workspaceStore.activeWorkspaceId = workspaceId;
+  sessionStorage.setItem(SESSION_WORKSPACE_KEY, workspaceId);
+  const ws = workspaceStore.workspaces[workspaceId];
+  ws.data.clubId = ws.id;
+  ws.data.workspaceMode = ws.mode;
+  ws.data.clubName = ws.clubName;
+  ws.data.clubCrest = ws.clubCrest || '';
+  appState = ws.data;
+  saveWorkspaceStore();
+  return ws;
+}
+
+function createTeamWorkspace({ clubName, clubCrest = '', dtFullName, dtPassword }) {
+  const cleanClub = String(clubName || '').trim().slice(0, 64);
+  const cleanDt = String(dtFullName || '').trim().slice(0, 64);
+  const cleanPass = String(dtPassword || '').trim().slice(0, 32);
+  if (!cleanClub || !cleanDt || !cleanPass) return { ok: false, error: 'Completa el nombre del plantel, nombre del DT y contraseña.' };
+  const id = makeWorkspaceId(cleanClub);
+  const data = createEmptyWorkspaceData(cleanDt, cleanPass, 'team');
+  data.clubId = id;
+  data.workspaceMode = 'team';
+  data.clubName = cleanClub;
+  data.clubCrest = clubCrest || '';
+  workspaceStore.workspaces[id] = {
+    id,
+    mode: 'team',
+    clubName: cleanClub,
+    clubCrest: clubCrest || '',
+    dtName: cleanDt,
+    createdAt: TODAY,
+    data
+  };
+  saveWorkspaceStore();
+  return { ok: true, workspace: workspaceStore.workspaces[id] };
+}
+
+function updateWorkspaceBranding(workspaceId, { clubName, clubCrest }) {
+  const ws = workspaceStore.workspaces[workspaceId];
+  if (!ws) return false;
+  const cleanName = String(clubName || '').trim().slice(0, 64);
+  if (cleanName) ws.clubName = cleanName;
+  if (clubCrest !== undefined) ws.clubCrest = String(clubCrest || '');
+  ws.data.clubName = ws.clubName;
+  ws.data.clubCrest = ws.clubCrest;
+  if (workspaceStore.activeWorkspaceId === workspaceId) {
+    appState.clubName = ws.clubName;
+    appState.clubCrest = ws.clubCrest;
+  }
+  saveWorkspaceStore();
+  return true;
+}
+
+function updateTeamWorkspaceDt(workspaceId, { dtFullName, dtPassword }) {
+  const ws = workspaceStore.workspaces[workspaceId];
+  if (!ws || ws.mode !== 'team') return false;
+  const cleanDt = String(dtFullName || '').trim().slice(0, 64);
+  const cleanPass = String(dtPassword || '').trim().slice(0, 32);
+  let dtAcc = (ws.data.accounts || []).find(a => a.role === 'DT');
+  if (!dtAcc) {
+    dtAcc = { id: 'acc_dt', fullName: cleanDt || 'Director Técnico', role: 'DT', playerId: null, password: cleanPass || '1902', active: true };
+    ws.data.accounts.unshift(dtAcc);
+  }
+  if (cleanDt) { dtAcc.fullName = cleanDt; ws.dtName = cleanDt; }
+  if (cleanPass) dtAcc.password = cleanPass;
+  saveWorkspaceStore();
+  return true;
+}
+
+function deleteTeamWorkspace(workspaceId) {
+  if (!workspaceId || workspaceId === SOLO_WORKSPACE_ID) return false;
+  if (!workspaceStore.workspaces[workspaceId]) return false;
+  delete workspaceStore.workspaces[workspaceId];
+  if (workspaceStore.activeWorkspaceId === workspaceId) {
+    const nextTeam = getTeamWorkspaces()[0];
+    const nextId = nextTeam ? nextTeam.id : SOLO_WORKSPACE_ID;
+    workspaceStore.activeWorkspaceId = nextId;
+    sessionStorage.setItem(SESSION_WORKSPACE_KEY, nextId);
+    appState = workspaceStore.workspaces[nextId].data;
+  }
+  saveWorkspaceStore();
+  return true;
 }
 
 function getActiveUser() {
+  if (isSuperAdminSession()) {
+    return workspaceStore.superAdmin;
+  }
   const uid = sessionStorage.getItem(SESSION_USER_KEY);
   if (!uid) return null;
   const found = (appState.accounts || []).find(a => a.id === uid && a.active !== false);
@@ -1476,4 +1723,123 @@ function canManageAccounts() {
   const u = getActiveUser();
   if (!u) return false;
   return Boolean(ROLE_PERMISSIONS[u.role]?.canManageAccounts);
+}
+
+function canCustomizeClubBranding() {
+  const u = getActiveUser();
+  if (!u) return false;
+  if (isSoloWorkspace()) return false;
+  return u.role === 'SuperAdmin' || u.role === 'DT';
+}
+
+function authenticateAcrossWorkspaces(fullName, password) {
+  const norm = (str) => String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\./g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normInput = norm(fullName);
+  const rawPass = String(password || '');
+  if (!normInput || !rawPass) return { ok: false, error: 'Ingresa tu nombre, apellido y contraseña.' };
+
+  // 1. Check Super Admin first
+  const sa = workspaceStore.superAdmin;
+  if (sa && norm(sa.fullName) === normInput) {
+    if (sa.password === rawPass) {
+      return { ok: true, kind: 'superadmin', account: sa, workspaceId: workspaceStore.activeWorkspaceId };
+    }
+    // Fall through only if another workspace happens to share the same name with a different password
+  }
+
+  // 2. Search across all workspaces (teams first, then solo-players)
+  const orderedWs = [...getTeamWorkspaces(), getSoloWorkspace()].filter(Boolean);
+  let matchedByNameButWrongPass = false;
+  let matchedDisabled = false;
+
+  for (const ws of orderedWs) {
+    const accounts = ws.data?.accounts || [];
+    for (const acc of accounts) {
+      if (norm(acc.fullName) === normInput) {
+        if (acc.active === false) { matchedDisabled = true; continue; }
+        if (acc.password === rawPass) {
+          return {
+            ok: true,
+            kind: acc.role === 'Jugador' ? 'player' : 'staff',
+            workspaceId: ws.id,
+            workspaceMode: ws.mode,
+            account: acc
+          };
+        }
+        matchedByNameButWrongPass = true;
+      }
+    }
+    // Also check squad directly in case a player was added and hasn't had explicit sync yet
+    const squad = ws.data?.squad || [];
+    for (const p of squad) {
+      if (norm(p.name) === normInput) {
+        const expectedCode = String(p.accessCode || '1902');
+        if (expectedCode.toUpperCase() === rawPass.trim().toUpperCase()) {
+          let acc = (ws.data.accounts || []).find(a => a.role === 'Jugador' && Number(a.playerId) === Number(p.id));
+          if (!acc) {
+            acc = { id: 'acc_p' + p.id, fullName: p.name, role: 'Jugador', playerId: p.id, password: expectedCode, active: true };
+            ws.data.accounts.push(acc);
+            saveWorkspaceStore();
+          }
+          if (acc.active === false) { matchedDisabled = true; continue; }
+          return {
+            ok: true,
+            kind: 'player',
+            workspaceId: ws.id,
+            workspaceMode: ws.mode,
+            account: acc
+          };
+        }
+        matchedByNameButWrongPass = true;
+      }
+    }
+  }
+
+  if (sa && norm(sa.fullName) === normInput) {
+    return { ok: false, error: 'Contraseña incorrecta.' };
+  }
+  if (matchedDisabled) return { ok: false, error: 'Cuenta deshabilitada por el Director Técnico o Administrador.' };
+  if (matchedByNameButWrongPass) return { ok: false, error: 'Contraseña incorrecta.' };
+  return { ok: false, error: 'Nombre y apellido no registrados en ningún plantel ni cuenta individual.' };
+}
+
+function buildClubCrestPlaceholderSvg(clubName) {
+  const initials = String(clubName || 'FI')
+    .trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'FI';
+  return `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M24 3L41 9.5V22.5C41 33.4 33.6 41.8 24 45C14.4 41.8 7 33.4 7 22.5V9.5L24 3Z" fill="#141923" stroke="#F3D27A" stroke-width="2.2"/><text x="24" y="29" text-anchor="middle" fill="#F3D27A" font-family="Chakra Petch, sans-serif" font-size="14" font-weight="700">${initials}</text></svg>`;
+}
+
+function compressCrestFileToDataUrl(file, callback) {
+  if (!file) return callback('');
+  const reader = new FileReader();
+  reader.onload = function (ev) {
+    const raw = ev.target?.result;
+    if (typeof raw !== 'string') return callback('');
+    const img = new Image();
+    img.onload = function () {
+      const maxDim = 220;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(24, Math.round((img.width || maxDim) * scale));
+      const h = Math.max(24, Math.round((img.height || maxDim) * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return callback(raw);
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      let out = canvas.toDataURL('image/png');
+      if (out.length > 55000) {
+        out = canvas.toDataURL('image/webp', 0.82);
+      }
+      if (out.length > 55000) {
+        out = canvas.toDataURL('image/jpeg', 0.78);
+      }
+      callback(out.length <= 58000 ? out : '');
+    };
+    img.onerror = function () { callback(''); };
+    img.src = raw;
+  };
+  reader.onerror = function () { callback(''); };
+  reader.readAsDataURL(file);
 }

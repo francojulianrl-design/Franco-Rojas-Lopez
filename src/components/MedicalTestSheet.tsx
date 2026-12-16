@@ -1,8 +1,12 @@
 import React, { useState } from 'react';
-import { ArrowRight, Check, HelpCircle, Minus, Plus, Send, X } from 'lucide-react';
+import { ArrowRight, Check, HelpCircle, Lock, Minus, Plus, Send, X } from 'lucide-react';
 import {
+  HooperEntry,
   MEDICAL_INSTRUMENTS,
   MedicalInstrumentKey,
+  RestqEntry,
+  SrpeEntry,
+  TqrEntry,
   formatShortDateEs,
 } from '../data/clubData';
 
@@ -42,6 +46,8 @@ interface MedicalTestSheetProps {
   instrument: MedicalInstrumentKey;
   dateIso: string;
   playerName: string;
+  existingEntry?: HooperEntry | TqrEntry | SrpeEntry | RestqEntry | null;
+  readOnly?: boolean;
   onClose: () => void;
   onSubmit: (payload: MedicalSubmissionPayload) => void;
 }
@@ -367,26 +373,46 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
   instrument,
   dateIso,
   playerName,
+  existingEntry = null,
+  readOnly = false,
   onClose,
   onSubmit,
 }) => {
   const meta = MEDICAL_INSTRUMENTS.find((m) => m.key === instrument)!;
   const kidHead = KID_HEADERS[instrument];
 
+  const existingHooper =
+    instrument === 'hooper' && existingEntry && 'sleep' in existingEntry ? existingEntry : null;
+  const existingTqr =
+    instrument === 'tqr' && existingEntry && 'score' in existingEntry ? existingEntry : null;
+  const existingSrpe =
+    instrument === 'srpe' && existingEntry && 'rpe' in existingEntry ? existingEntry : null;
+  const existingRestq =
+    instrument === 'restq36' && existingEntry && 'stVals' in existingEntry ? existingEntry : null;
+
   // Hooper state
-  const [hooper, setHooper] = useState({ sleep: 2, fatigue: 2, stress: 2, doms: 2 });
+  const [hooper, setHooper] = useState({
+    sleep: existingHooper?.sleep ?? 2,
+    fatigue: existingHooper?.fatigue ?? 2,
+    stress: existingHooper?.stress ?? 2,
+    doms: existingHooper?.doms ?? 2,
+  });
 
   // TQR state
-  const [tqrScore, setTqrScore] = useState(15);
+  const [tqrScore, setTqrScore] = useState(existingTqr?.score ?? 15);
 
   // s-RPE state
-  const [rpe, setRpe] = useState(5);
-  const [minutes, setMinutes] = useState(75);
+  const [rpe, setRpe] = useState(existingSrpe?.rpe ?? 5);
+  const [minutes, setMinutes] = useState(existingSrpe?.minutes ?? 75);
 
   // RESTQ-36 state
   const [restqTab, setRestqTab] = useState<'stress' | 'recovery'>('stress');
-  const [stVals, setStVals] = useState<number[]>([1, 1, 1, 1, 2, 1]);
-  const [rcVals, setRcVals] = useState<number[]>([4, 4, 4, 5, 4, 4]);
+  const [stVals, setStVals] = useState<number[]>(
+    existingRestq?.stVals?.length === 6 ? existingRestq.stVals : [1, 1, 1, 1, 2, 1]
+  );
+  const [rcVals, setRcVals] = useState<number[]>(
+    existingRestq?.rcVals?.length === 6 ? existingRestq.rcVals : [4, 4, 4, 5, 4, 4]
+  );
 
   const hooperTotal = hooper.sleep + hooper.fatigue + hooper.stress + hooper.doms;
   const srpeUa = Math.round(rpe * minutes);
@@ -401,6 +427,7 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
   const activeTqr = ALL_TQR_ITEMS.find((t) => t.val === tqrScore) || ALL_TQR_ITEMS[9];
 
   const handleConfirm = () => {
+    if (readOnly) return;
     if (instrument === 'hooper') {
       onSubmit({
         instrument: 'hooper',
@@ -467,6 +494,21 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
 
         {/* Scrollable Questionnaire Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          {readOnly && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-300/80 p-3 flex items-start gap-2.5">
+              <Lock className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold text-emerald-900">
+                  Test enviado · Solo lectura (no modificable)
+                </div>
+                <p className="text-[11px] text-emerald-800/90 leading-snug mt-0.5">
+                  Estas son tus respuestas registradas
+                  {existingEntry?.time ? ` a las ${existingEntry.time}` : ''}. Una vez enviado el test ya no puede cambiarse.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* ================= HOOPER ================= */}
           {instrument === 'hooper' && (
             <>
@@ -545,10 +587,11 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                             <button
                               key={n}
                               type="button"
-                              onClick={() => setHooper((prev) => ({ ...prev, [item.key]: n }))}
+                              disabled={readOnly}
+                              onClick={() => !readOnly && setHooper((prev) => ({ ...prev, [item.key]: n }))}
                               className={`min-h-[44px] rounded-xl font-mono text-sm font-bold transition-all border ${
                                 selected ? zoneActive : zoneIdle
-                              }`}
+                              } ${readOnly && !selected ? 'opacity-45 cursor-default' : ''}`}
                             >
                               {n}
                             </button>
@@ -627,10 +670,11 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                             <button
                               key={item.val}
                               type="button"
-                              onClick={() => setTqrScore(item.val)}
+                              disabled={readOnly}
+                              onClick={() => !readOnly && setTqrScore(item.val)}
                               className={`min-h-[52px] rounded-xl px-1 py-1.5 flex flex-col items-center justify-center border transition-all ${
                                 selected ? activeCls : idleCls
-                              }`}
+                              } ${readOnly && !selected ? 'opacity-45 cursor-default' : ''}`}
                             >
                               <span className="font-mono text-base font-bold tabular-nums leading-none">
                                 {item.val}
@@ -685,9 +729,12 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setMinutes((m) => Math.max(15, m - 5))}
+                    disabled={readOnly}
+                    onClick={() => !readOnly && setMinutes((m) => Math.max(15, m - 5))}
                     aria-label="Restar 5 minutos"
-                    className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                    className={`min-w-[44px] min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 ${
+                      readOnly ? 'opacity-40 cursor-default' : 'hover:bg-slate-100'
+                    }`}
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -696,12 +743,13 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => setMinutes(preset)}
+                        disabled={readOnly}
+                        onClick={() => !readOnly && setMinutes(preset)}
                         className={`min-h-[44px] rounded-xl font-mono text-xs font-bold border transition-colors ${
                           minutes === preset
                             ? 'bg-[#0B0D11] text-[#F3D27A] border-[#0B0D11]'
                             : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
+                        } ${readOnly && minutes !== preset ? 'opacity-45 cursor-default' : ''}`}
                       >
                         {preset}&apos;
                       </button>
@@ -709,9 +757,12 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setMinutes((m) => Math.min(180, m + 5))}
+                    disabled={readOnly}
+                    onClick={() => !readOnly && setMinutes((m) => Math.min(180, m + 5))}
                     aria-label="Sumar 5 minutos"
-                    className="min-w-[44px] min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 hover:bg-slate-100"
+                    className={`min-w-[44px] min-h-[44px] rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 ${
+                      readOnly ? 'opacity-40 cursor-default' : 'hover:bg-slate-100'
+                    }`}
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -736,12 +787,13 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                       <button
                         key={opt.val}
                         type="button"
-                        onClick={() => setRpe(opt.val)}
+                        disabled={readOnly}
+                        onClick={() => !readOnly && setRpe(opt.val)}
                         className={`w-full min-h-[48px] px-3 py-2 rounded-xl flex items-center gap-3 border transition-all text-left ${
                           selected
                             ? 'bg-[#0B0D11] text-white border-[#0B0D11] shadow-sm'
                             : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50'
-                        }`}
+                        } ${readOnly && !selected ? 'opacity-45 cursor-default' : ''}`}
                       >
                         <span
                           className={`w-8 h-8 rounded-lg font-mono text-sm font-bold flex items-center justify-center shrink-0 tabular-nums ${
@@ -878,7 +930,9 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                           <button
                             key={n}
                             type="button"
+                            disabled={readOnly}
                             onClick={() => {
+                              if (readOnly) return;
                               if (isStress) {
                                 setStVals((prev) => prev.map((v, i) => (i === idx ? n : v)));
                               } else {
@@ -889,7 +943,7 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
                               current === n
                                 ? activeBtnCls
                                 : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                            }`}
+                            } ${readOnly && current !== n ? 'opacity-45 cursor-default' : ''}`}
                           >
                             {n}
                           </button>
@@ -920,16 +974,32 @@ export const MedicalTestSheet: React.FC<MedicalTestSheetProps> = ({
         </div>
 
         {/* Sticky Bottom CTA */}
-        <div className="p-4 border-t border-slate-100 bg-white shrink-0">
-          <button
-            type="button"
-            onClick={handleConfirm}
-            className="w-full min-h-[48px] rounded-xl bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] font-display text-sm font-bold flex items-center justify-center gap-2 transition-colors"
-          >
-            <Send className="w-4 h-4" />
-            <span>Enviar mis respuestas al Profe</span>
-            <Check className="w-4 h-4 opacity-70" />
-          </button>
+        <div className="p-4 border-t border-slate-100 bg-white shrink-0 space-y-1.5">
+          {readOnly ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-full min-h-[48px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 font-display text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+            >
+              <Lock className="w-4 h-4 text-emerald-700" />
+              <span>Cerrar (test enviado — no modificable)</span>
+            </button>
+          ) : (
+            <>
+              <p className="text-[11px] text-center text-slate-500">
+                Al enviar, tus respuestas quedan fijas y no podrás modificarlas.
+              </p>
+              <button
+                type="button"
+                onClick={handleConfirm}
+                className="w-full min-h-[48px] rounded-xl bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] font-display text-sm font-bold flex items-center justify-center gap-2 transition-colors"
+              >
+                <Send className="w-4 h-4" />
+                <span>Enviar mis respuestas al Profe</span>
+                <Check className="w-4 h-4 opacity-70" />
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

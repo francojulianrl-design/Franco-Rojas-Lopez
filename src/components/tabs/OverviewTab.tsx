@@ -8,6 +8,7 @@ import {
   Clock,
   Compass,
   Droplets,
+  Lock,
   Phone,
   ShieldAlert,
   Star,
@@ -19,6 +20,7 @@ import {
 import {
   ATTR_SCHEMA,
   KEY_ATTRS_BY_LINE,
+  KinesioSession,
   MEDICAL_INSTRUMENTS,
   MedicalInstrumentKey,
   POSITIONS_CATALOG,
@@ -28,20 +30,29 @@ import {
   ScheduledMedTest,
   TODAY,
   TeamNutritionPlan,
+  TrainingSession,
   aggregateMatchStats,
+  computePlayerGroupTrainingGrade,
   getEffectiveNutritionPlan,
+  getPlayerDailyTestsOverview,
   getPosObj,
   getRoleShortAbbr,
-  getScheduledTestsForDate,
-  hasPlayerAnsweredTestOnDate,
 } from '../../data/clubData';
 import { PlayerAvatarSvg } from '../FutbolInLogo';
+import { ClubCrestBadge } from '../ClubCrestBadge';
 
 interface OverviewTabProps {
   player: Player;
+  clubName?: string;
+  clubCrest?: string;
+  isSoloPlayer?: boolean;
+  groupTrainings: TrainingSession[];
+  groupRecoverySessions: KinesioSession[];
   scheduledMedTests: ScheduledMedTest[];
   teamNutritionPlan?: TeamNutritionPlan;
   onGoToMedical: () => void;
+  onGoToKinesio: () => void;
+  onGoToTraining: () => void;
   onOpenTest: (instrument: MedicalInstrumentKey, dateIso: string) => void;
 }
 
@@ -78,9 +89,16 @@ function computeRadarAxes(player: Player): { label: string; value: number }[] {
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
   player,
+  clubName,
+  clubCrest,
+  isSoloPlayer = false,
+  groupTrainings,
+  groupRecoverySessions,
   scheduledMedTests,
   teamNutritionPlan,
   onGoToMedical,
+  onGoToKinesio,
+  onGoToTraining,
   onOpenTest,
 }) => {
   const [attrCat, setAttrCat] = useState<AttrCategory>('tecnico');
@@ -88,16 +106,27 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     () => getEffectiveNutritionPlan(player, teamNutritionPlan),
     [player, teamNutritionPlan]
   );
+  const groupGrade = useMemo(
+    () => computePlayerGroupTrainingGrade(player.id, groupTrainings),
+    [player.id, groupTrainings]
+  );
 
-  const scheduledToday = useMemo(
-    () => getScheduledTestsForDate(scheduledMedTests, TODAY, player.id),
-    [scheduledMedTests, player.id]
+  const dailyTests = useMemo(
+    () =>
+      getPlayerDailyTestsOverview(
+        player,
+        groupTrainings,
+        groupRecoverySessions,
+        scheduledMedTests,
+        TODAY
+      ),
+    [player, groupTrainings, groupRecoverySessions, scheduledMedTests]
   );
   const pendingToday = useMemo(
-    () => scheduledToday.filter((t) => !hasPlayerAnsweredTestOnDate(player, t.instrument, TODAY)),
-    [scheduledToday, player]
+    () => [...dailyTests.missingScheduled, ...dailyTests.blockedScheduled],
+    [dailyTests]
   );
-  const answeredTodayCount = scheduledToday.length - pendingToday.length;
+  const answeredTodayCount = dailyTests.completedScheduled.length;
   const surveysUpToDate = pendingToday.length === 0;
 
   const posObj = getPosObj(player.posCode);
@@ -122,10 +151,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const isOptimal = player.clinicalStatus === 'Óptimo';
   const isInjury = player.clinicalStatus === 'Lesión' || player.clinicalStatus === 'Probable Lesión';
 
-  // Octagon Radar geometry
-  const cx = 130;
-  const cy = 112;
-  const maxR = 72;
+  // Octagon Radar geometry — fills full card width while keeping all 8 labels inside viewBox
+  const cx = 160;
+  const cy = 128;
+  const maxR = 92;
   const rings = [0.25, 0.5, 0.75, 1];
 
   const getPoint = (idx: number, ratio: number) => {
@@ -151,23 +180,50 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           className="absolute inset-0 opacity-20 pointer-events-none"
           style={{
             background:
-              'radial-gradient(circle at 92% 10%, rgba(243,210,122,0.45), transparent 55%)',
+              'radial-gradient(circle at 92% 10%, rgba(243,210,122,0.42), transparent 55%)',
           }}
         />
+
+        {/* Band 1: Club & Mode */}
+        <div className="relative flex items-center justify-between gap-2 pb-3 mb-3.5 border-b border-white/10">
+          <div className="flex items-center gap-2 min-w-0">
+            <ClubCrestBadge
+              clubName={clubName}
+              clubCrest={clubCrest}
+              isSolo={isSoloPlayer}
+              className="w-6 h-6 shrink-0"
+            />
+            <span className="text-xs font-display font-bold text-[#F3D27A] truncate">
+              {isSoloPlayer ? 'Seguimiento Individual · Fútbol in' : clubName || 'Plantel Principal'}
+            </span>
+          </div>
+          <span className="text-[11px] font-medium text-slate-400 whitespace-nowrap shrink-0">
+            {isSoloPlayer ? 'Admin DT' : 'Plantel'}
+          </span>
+        </div>
+
+        {/* Band 2: Full-Width Player Identity (no competing side columns) */}
         <div className="relative flex items-center gap-3.5">
-          <PlayerAvatarSvg name={player.name} number={player.number} className="w-16 h-16 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[11px] font-medium text-[#F3D27A] tracking-wide uppercase">
-              <span className="font-mono font-bold">#{player.number}</span>
-              <span className="text-slate-500">·</span>
+          <PlayerAvatarSvg
+            name={player.name}
+            number={player.number}
+            photo={player.photo}
+            className="w-16 h-16 shrink-0"
+          />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-[#F3D27A]">
+              <span className="font-mono font-bold tabular-nums">#{player.number}</span>
+              <span className="text-slate-500" aria-hidden="true">·</span>
               <span>{posObj.short}</span>
-              <span className="text-slate-500">·</span>
-              <span className="truncate text-slate-300">{player.nat}</span>
+              <span className="text-slate-500" aria-hidden="true">·</span>
+              <span className="text-slate-300">{player.nat}</span>
             </div>
-            <h2 className="font-display text-xl font-bold tracking-tight text-white truncate mt-0.5">
+
+            <h2 className="font-display text-[21px] font-bold tracking-tight text-white leading-tight break-words">
               {player.name}
             </h2>
-            <p className="text-xs text-slate-300 mt-1 flex items-center gap-1.5">
+
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs pt-0.5">
               {isOptimal ? (
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               ) : isInjury ? (
@@ -175,45 +231,76 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               ) : (
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               )}
-              <span className={isOptimal ? 'text-emerald-300' : isInjury ? 'text-rose-300' : 'text-amber-300'}>
+              <span
+                className={`font-medium ${
+                  isOptimal ? 'text-emerald-300' : isInjury ? 'text-rose-300' : 'text-amber-300'
+                }`}
+              >
                 {player.clinicalStatus}
               </span>
-              <span className="text-slate-500">·</span>
+              <span className="text-slate-500" aria-hidden="true">·</span>
               <span className="text-slate-300">{player.availability.status}</span>
-            </p>
-          </div>
-          <div className="text-right shrink-0 pl-2 border-l border-white/10">
-            <div className="text-[10px] uppercase tracking-wider text-slate-400">Nota DT</div>
-            <div className="font-mono text-2xl font-bold text-[#F3D27A] tabular-nums leading-tight">
-              {perf.total.avgRating}
-            </div>
-            <div className="text-[10px] text-slate-400 font-mono tabular-nums">
-              {perf.total.pj} PJ
             </div>
           </div>
         </div>
 
-        {/* Biometric Strip */}
-        <div className="relative mt-4 pt-3 border-t border-white/10 grid grid-cols-4 gap-2 text-center">
+        {/* Band 3: Performance Scores (dedicated row, zero overlap) */}
+        <div
+          className={`relative mt-4 pt-3.5 border-t border-white/10 ${
+            !isSoloPlayer ? 'grid grid-cols-2 divide-x divide-white/10' : 'flex items-center justify-between'
+          }`}
+        >
+          {!isSoloPlayer && (
+            <div className="pr-3.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium text-slate-400">Entreno</div>
+                <div className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
+                  {groupGrade.count > 0 ? `${groupGrade.count} ses.` : 'Escala 0–7'}
+                </div>
+              </div>
+              <div className="font-mono text-[22px] font-bold text-emerald-300 tabular-nums leading-none shrink-0">
+                {groupGrade.count > 0 ? groupGrade.avgText : '—'}
+              </div>
+            </div>
+          )}
+          <div
+            className={`${
+              !isSoloPlayer ? 'pl-3.5' : 'w-full'
+            } flex items-center justify-between gap-2`}
+          >
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-slate-400">Nota DT</div>
+              <div className="text-[11px] font-mono text-slate-400 tabular-nums mt-0.5">
+                {perf.total.pj} PJ
+              </div>
+            </div>
+            <div className="font-mono text-[22px] font-bold text-[#F3D27A] tabular-nums leading-none shrink-0">
+              {perf.total.avgRating}
+            </div>
+          </div>
+        </div>
+
+        {/* Band 4: Biometrics (spacious 2x2 grid so values never clip or wrap awkwardly) */}
+        <div className="relative mt-3.5 pt-3.5 border-t border-white/10 grid grid-cols-2 gap-x-4 gap-y-2.5">
           <div>
-            <div className="text-[10px] text-slate-400 uppercase tracking-wider">Edad</div>
-            <div className="font-mono text-xs font-semibold text-white tabular-nums mt-0.5">
+            <div className="text-[11px] text-slate-400">Edad</div>
+            <div className="font-mono text-[13px] font-semibold text-white tabular-nums mt-0.5">
               {player.age} años
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-400 uppercase tracking-wider">Talla / Peso</div>
-            <div className="font-mono text-xs font-semibold text-white tabular-nums mt-0.5">
-              {player.height} / {player.weight}kg
+            <div className="text-[11px] text-slate-400">Talla / Peso</div>
+            <div className="font-mono text-[13px] font-semibold text-white tabular-nums mt-0.5 whitespace-nowrap">
+              {player.height} cm · {player.weight} kg
             </div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-400 uppercase tracking-wider">Pierna</div>
-            <div className="text-xs font-semibold text-white mt-0.5">{player.foot}</div>
+            <div className="text-[11px] text-slate-400">Pierna hábil</div>
+            <div className="text-[13px] font-semibold text-white mt-0.5">{player.foot}</div>
           </div>
           <div>
-            <div className="text-[10px] text-slate-400 uppercase tracking-wider">Sangre</div>
-            <div className="font-mono text-xs font-semibold text-[#F3D27A] mt-0.5">
+            <div className="text-[11px] text-slate-400">Grupo sanguíneo</div>
+            <div className="font-mono text-[13px] font-semibold text-[#F3D27A] mt-0.5">
               {player.medical.blood}
             </div>
           </div>
@@ -223,41 +310,70 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           <button
             type="button"
             onClick={onGoToMedical}
-            className="relative mt-3 w-full min-h-[44px] rounded-xl bg-white/8 hover:bg-white/12 transition-colors px-3 py-2 flex items-center justify-between gap-2 text-left"
+            className="relative mt-3.5 w-full min-h-[44px] rounded-xl bg-white/8 hover:bg-white/12 transition-colors px-3 py-2.5 flex items-center justify-between gap-2 text-left"
           >
             <div className="min-w-0">
               <div className="text-[11px] font-semibold text-amber-300">
                 Seguimiento Médico Activo
               </div>
-              <div className="text-xs text-slate-200 truncate">{player.injuryData.diagnosis}</div>
+              <div className="text-xs text-slate-200 leading-snug line-clamp-2 mt-0.5">
+                {player.injuryData.diagnosis}
+              </div>
             </div>
-            <span className="text-[11px] font-semibold text-[#F3D27A] whitespace-nowrap shrink-0">
+            <span className="text-xs font-semibold text-[#F3D27A] whitespace-nowrap shrink-0">
               Ver área →
             </span>
           </button>
         )}
       </section>
 
-      {/* Pending Survey Alert — ONLY shown while there are unanswered tests */}
+      {/* Pending Survey Alert — Shows Completed / Missing / Blocked tests for today */}
       {!surveysUpToDate && (
-        <section className="rounded-2xl bg-amber-50 border-2 border-amber-400/90 p-3.5 space-y-2.5">
+        <section
+          className={`rounded-2xl border-2 p-3.5 space-y-2.5 ${
+            answeredTodayCount === 0
+              ? 'bg-rose-50 border-rose-400/90'
+              : 'bg-amber-50 border-amber-400/90'
+          }`}
+        >
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-start gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-amber-500 text-[#0B0D11] flex items-center justify-center shrink-0 mt-0.5">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
+                  answeredTodayCount === 0
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-amber-500 text-[#0B0D11]'
+                }`}
+              >
                 <Clock className="w-5 h-5" />
               </div>
               <div className="min-w-0">
-                <div className="text-xs font-bold text-amber-950">
-                  Falta responder {pendingToday.length}{' '}
-                  {pendingToday.length === 1 ? 'encuesta hoy' : 'encuestas hoy'}
+                <div
+                  className={`text-xs font-bold ${
+                    answeredTodayCount === 0 ? 'text-rose-950' : 'text-amber-950'
+                  }`}
+                >
+                  {answeredTodayCount === 0
+                    ? `Tests de hoy pendientes (0/${dailyTests.scheduledCount})`
+                    : `Tests hoy: ${answeredTodayCount} listo${answeredTodayCount === 1 ? '' : 's'} · ${dailyTests.missingScheduled.length} faltante${dailyTests.missingScheduled.length === 1 ? '' : 's'}${dailyTests.blockedScheduled.length > 0 ? ` · ${dailyTests.blockedScheduled.length} bloqueado` : ''}`}
                 </div>
-                <p className="text-[11px] text-amber-900/90 mt-0.5 leading-snug">
-                  Al completarla, este aviso desaparece automáticamente.
+                <p
+                  className={`text-[11px] mt-0.5 leading-snug ${
+                    answeredTodayCount === 0 ? 'text-rose-900/90' : 'text-amber-900/90'
+                  }`}
+                >
+                  {dailyTests.completedScheduled.length > 0
+                    ? `Completados: ${dailyTests.completedScheduled.map((c) => c.shortName).join(', ')}.`
+                    : 'Responde tus cuestionarios de la mañana y completa tus sesiones para habilitar el post-entreno.'}
                 </p>
               </div>
             </div>
-            <span className="font-mono text-[11px] font-bold text-amber-900 shrink-0 tabular-nums">
-              {answeredTodayCount}/{scheduledToday.length}
+            <span
+              className={`font-mono text-[11px] font-bold shrink-0 tabular-nums ${
+                answeredTodayCount === 0 ? 'text-rose-900' : 'text-amber-900'
+              }`}
+            >
+              {answeredTodayCount}/{dailyTests.scheduledCount}
             </span>
           </div>
 
@@ -267,22 +383,63 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 SURVEY_SHORT_LABELS[item.instrument] ||
                 MEDICAL_INSTRUMENTS.find((i) => i.key === item.instrument)?.name ||
                 item.instrument;
+              const isLocked = item.bucket === 'blocked';
+              const goKinesio = item.availability.unlockTarget === 'kinesio';
               return (
                 <div
-                  key={item.id}
-                  className="rounded-xl bg-white border border-amber-200 px-3 py-2 flex items-center justify-between gap-2"
+                  key={item.instrument}
+                  className={`rounded-xl bg-white border px-3 py-2 flex items-center justify-between gap-2 ${
+                    isLocked
+                      ? 'border-slate-200'
+                      : answeredTodayCount === 0
+                        ? 'border-rose-200'
+                        : 'border-amber-200'
+                  }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <ClipboardCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span className="text-xs font-semibold text-slate-900 truncate">{instName}</span>
+                    {isLocked ? (
+                      <Lock className="w-4 h-4 shrink-0 text-amber-700" />
+                    ) : (
+                      <ClipboardCheck
+                        className={`w-4 h-4 shrink-0 ${
+                          answeredTodayCount === 0 ? 'text-rose-600' : 'text-amber-600'
+                        }`}
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-slate-900 truncate block">
+                        {instName}
+                      </span>
+                      {isLocked && (
+                        <span className="text-[10px] text-amber-900 block leading-snug">
+                          {item.availability.missingReasons.length > 0
+                            ? `Bloqueado · Falta: ${item.availability.missingReasons.join(' · ')}`
+                            : 'Bloqueado · Sin entrenamiento ni kinesiología hoy'}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenTest(item.instrument, TODAY)}
-                    className="min-h-[36px] px-3 rounded-lg bg-[#0B0D11] text-[#F3D27A] text-[11px] font-bold whitespace-nowrap shrink-0 hover:bg-slate-800 transition-colors"
-                  >
-                    Responder
-                  </button>
+                  {isLocked ? (
+                    <button
+                      type="button"
+                      onClick={goKinesio ? onGoToKinesio : onGoToTraining}
+                      className="min-h-[36px] px-3 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 transition-colors"
+                    >
+                      {goKinesio ? 'Ir a Kine' : 'Ir a Entreno'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onOpenTest(item.instrument, TODAY)}
+                      className={`min-h-[36px] px-3 rounded-lg text-[11px] font-bold whitespace-nowrap shrink-0 transition-colors ${
+                        answeredTodayCount === 0
+                          ? 'bg-rose-600 text-white hover:bg-rose-700'
+                          : 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
+                      }`}
+                    >
+                      Responder
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -347,10 +504,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           <span className="text-xs font-medium text-slate-500">{player.personality}</span>
         </div>
 
-        <div className="flex justify-center my-1">
+        <div className="my-1 -mx-1">
           <svg
-            viewBox="0 0 260 224"
-            className="w-full max-w-[270px] h-auto"
+            viewBox="0 0 320 256"
+            className="w-full h-auto block"
             role="img"
             aria-label="Radar octagonal de atributos del jugador"
           >
@@ -368,7 +525,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   points={pts}
                   fill="none"
                   stroke="#E2E8F0"
-                  strokeWidth={ratio === 1 ? '1.2' : '0.8'}
+                  strokeWidth={ratio === 1 ? '1.3' : '0.85'}
                 />
               );
             })}
@@ -383,7 +540,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   x2={outer.x}
                   y2={outer.y}
                   stroke="#E2E8F0"
-                  strokeWidth="0.8"
+                  strokeWidth="0.85"
                 />
               );
             })}
@@ -392,35 +549,54 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               points={dataPolygon}
               fill="rgba(197, 143, 36, 0.22)"
               stroke="#C58F24"
-              strokeWidth="2"
+              strokeWidth="2.2"
               strokeLinejoin="round"
             />
             {/* Vertices & labels */}
             {radarAxes.map((axis, i) => {
               const pt = getPoint(i, Math.min(20, Math.max(2, axis.value)) / 20);
-              const lbl = getPoint(i, 1.27);
-              const anchor =
-                Math.abs(lbl.x - cx) < 10 ? 'middle' : lbl.x > cx ? 'start' : 'end';
+              const angle = (Math.PI * 2 * i) / 8 - Math.PI / 2;
+              const cos = Math.cos(angle);
+              const sin = Math.sin(angle);
+              const isTop = i === 0;
+              const isBottom = i === 4;
+              const isSide = i === 2 || i === 6;
+
+              const lblX = isTop || isBottom
+                ? cx
+                : isSide
+                  ? cx + Math.sign(cos) * (maxR + 8)
+                  : cx + Math.sign(cos) * 76;
+              const labelY = isTop
+                ? 14
+                : isBottom
+                  ? 236
+                  : isSide
+                    ? cy - 2
+                    : cy + Math.sign(sin) * 74 - 2;
+              const valueY = labelY + 11;
+              const anchor = isTop || isBottom ? 'middle' : cos > 0 ? 'start' : 'end';
+
               return (
                 <g key={axis.label}>
-                  <circle cx={pt.x} cy={pt.y} r="3" fill="#0B0D11" stroke="#F3D27A" strokeWidth="1.4" />
+                  <circle cx={pt.x} cy={pt.y} r="3.2" fill="#0B0D11" stroke="#F3D27A" strokeWidth="1.5" />
                   <text
-                    x={lbl.x}
-                    y={lbl.y - 2}
+                    x={lblX}
+                    y={labelY}
                     textAnchor={anchor}
                     fill="#334155"
-                    fontSize="9.5"
+                    fontSize="10"
                     fontWeight="600"
                     fontFamily="Plus Jakarta Sans, sans-serif"
                   >
                     {axis.label}
                   </text>
                   <text
-                    x={lbl.x}
-                    y={lbl.y + 9}
+                    x={lblX}
+                    y={valueY}
                     textAnchor={anchor}
                     fill="#9A6B16"
-                    fontSize="9"
+                    fontSize="9.5"
                     fontWeight="700"
                     fontFamily="JetBrains Mono, monospace"
                   >

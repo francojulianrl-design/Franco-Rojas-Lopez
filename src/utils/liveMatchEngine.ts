@@ -52,6 +52,28 @@ export const LATERAL_COLUMNS = [
   { key: 'final', label: 'Lat. Final.', short: 'Final.' },
 ] as const;
 
+export interface RivalPlayerEntry {
+  id: string;
+  number?: number | null;
+  name?: string;
+}
+
+export interface CustomStarterEntry {
+  id: string;
+  number?: number | null;
+  name?: string;
+}
+
+export function formatRivalPlayerTag(
+  rp?: { number?: number | null; name?: string | null } | null
+): string {
+  if (!rp) return '';
+  const num = rp.number !== undefined && rp.number !== null && Number(rp.number) > 0 ? `#${Number(rp.number)}` : '';
+  const name = String(rp.name || '').trim();
+  if (num && name) return `${num} ${name}`;
+  return num || name || '';
+}
+
 export interface LiveAnalysisEvent {
   id: string;
   timestampSec: number;
@@ -82,6 +104,9 @@ export interface LiveAnalysisEvent {
   playerId?: number | null;
   playerNumber?: number | null;
   playerName?: string;
+  rivalPlayerId?: string | null;
+  rivalPlayerNumber?: number | null;
+  rivalPlayerName?: string;
   scorerId?: number | null;
   assistId?: number | null;
   assistNumber?: number | null;
@@ -106,6 +131,8 @@ export interface LiveMatchSession {
   goalsAgainst: number;
   submittedCpSlots: TacticSlot[] | null;
   submittedSpSlots: TacticSlot[] | null;
+  customStarters: CustomStarterEntry[];
+  rivalPlayers: RivalPlayerEntry[];
   events: LiveAnalysisEvent[];
 }
 
@@ -178,6 +205,8 @@ export interface SavedPlayedMatchRecord {
     subs: { min: number; outId: number; inId: number }[];
   };
   playerStats: SavedMatchParticipant[];
+  customStarters?: CustomStarterEntry[];
+  rivalPlayers?: RivalPlayerEntry[];
   notes: string;
   videoAnalysis: {
     stats: LiveStatsSummary;
@@ -213,6 +242,8 @@ export function createDefaultMobileLiveSession(match?: ScheduledMatch | null): L
     goalsAgainst: 0,
     submittedCpSlots: null,
     submittedSpSlots: null,
+    customStarters: [],
+    rivalPlayers: [],
     events: [],
   };
 }
@@ -227,6 +258,8 @@ export function loadMobileLiveSession(): LiveMatchSession | null {
       ...createDefaultMobileLiveSession(),
       ...parsed,
       running: false, // always resume paused after full page reload
+      customStarters: Array.isArray(parsed.customStarters) ? parsed.customStarters : [],
+      rivalPlayers: Array.isArray(parsed.rivalPlayers) ? parsed.rivalPlayers : [],
       events: Array.isArray(parsed.events) ? parsed.events : [],
     };
   } catch {
@@ -894,6 +927,8 @@ export function buildSavedPlayedMatchRecord(
     spSlots,
     events: { goals, cards, subs },
     playerStats: participants,
+    customStarters: JSON.parse(JSON.stringify(session.customStarters || [])),
+    rivalPlayers: JSON.parse(JSON.stringify(session.rivalPlayers || [])),
     notes: summaryNote,
     videoAnalysis: {
       stats: st,
@@ -946,15 +981,32 @@ export function exportLiveMatchCsv(session: LiveMatchSession, clubState: ClubSta
     );
   });
 
+  if ((session.rivalPlayers || []).length > 0) {
+    lines.push(
+      '',
+      ['JUGADORES RIVALES REGISTRADOS (OPCIONAL)'].map(csvEsc).join(','),
+      ['Dorsal', 'Nombre'].map(csvEsc).join(',')
+    );
+    (session.rivalPlayers || []).forEach((rp) => {
+      lines.push(
+        [rp.number ? `#${rp.number}` : '-', rp.name?.trim() || 'Sin nombre'].map(csvEsc).join(',')
+      );
+    });
+  }
+
   lines.push(
     '',
     ['REGISTRO CRONOLOGICO DE EVENTOS'].map(csvEsc).join(','),
-    ['Tiempo (Periodo)', 'Minuto', 'Reloj', 'Categoria', 'Bando', 'Zona', 'Dorsal', 'Jugador', 'Asistencia', 'Detalle']
+    ['Tiempo (Periodo)', 'Minuto', 'Reloj', 'Categoria', 'Bando', 'Zona', 'Dorsal', 'Jugador', 'Asistencia', 'Jugador Rival', 'Detalle']
       .map(csvEsc)
       .join(',')
   );
 
   chrono.forEach((e) => {
+    const rivalTag = formatRivalPlayerTag({
+      number: e.rivalPlayerNumber,
+      name: e.rivalPlayerName,
+    });
     lines.push(
       [
         periodLabelText(e.period),
@@ -966,6 +1018,7 @@ export function exportLiveMatchCsv(session: LiveMatchSession, clubState: ClubSta
         e.playerNumber ? `#${e.playerNumber}` : '-',
         e.playerName || '-',
         e.assistName ? `#${e.assistNumber} ${e.assistName}` : '-',
+        rivalTag || '-',
         e.detail,
       ]
         .map(csvEsc)

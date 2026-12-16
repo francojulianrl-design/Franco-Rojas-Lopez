@@ -11,6 +11,7 @@ import {
   Dumbbell,
   HeartPulse,
   KeyRound,
+  Lock,
   LogOut,
   Mail,
   Monitor,
@@ -24,6 +25,7 @@ import {
 import {
   ClubMessage,
   ClubState,
+  DEFAULT_CLUB_ID,
   DT_STORAGE_KEY,
   HooperEntry,
   MEDICAL_INSTRUMENTS,
@@ -31,15 +33,25 @@ import {
   Player,
   PlayerTabKey,
   RestqEntry,
+  SOLO_WORKSPACE_ID,
   SrpeEntry,
+  StaffAccount,
   TODAY,
   TqrEntry,
   TrainingSession,
+  WorkspaceSummary,
   createBlankPlayerTemplate,
   formatShortDateEs,
+  getPlayerDailyTestsOverview,
+  getPlayerTestAvailability,
+  getPlayerTrainingStatusForDate,
   getPosObj,
   getScheduledTestsForDate,
   hasPlayerAnsweredTestOnDate,
+  isCustomPlayerPhoto,
+  isGroupSessionCompletedByPlayer,
+  isKinesioSessionCompletedByPlayer,
+  loadAllLocalWorkspaces,
   loadClubState,
   mapRawDtStateToClubState,
   saveClubState,
@@ -49,6 +61,7 @@ import {
   CloudMessageDoc,
   CloudPlayerAccessDoc,
   CloudTrainingDoc,
+  CloudWorkspaceDoc,
   FirebaseUser,
   auth,
   isStaffAdminUser,
@@ -57,17 +70,23 @@ import {
   saveCloudMessage,
   saveCloudPlayerAccessCode,
   saveCloudTraining,
+  saveCloudWorkspace,
   signInWithGoogleCloud,
   signOutGoogleCloud,
   subscribeCloudMedicalResponses,
   subscribeCloudMessages,
   subscribeCloudPlayerAccess,
   subscribeCloudTrainings,
+  subscribeCloudWorkspaces,
+  updateCloudGroupCompletion,
+  updateCloudIndividualCompletion,
   wipeCloudDatabase,
 } from './firebase';
-import { FutbolInLogo } from './components/FutbolInLogo';
+import { FutbolInLogo, PlayerAvatarSvg } from './components/FutbolInLogo';
+import { ClubCrestBadge } from './components/ClubCrestBadge';
 import { KinesiologoSignature } from './components/KinesiologoSignature';
 import { MobilePlayerApp } from './components/MobilePlayerApp';
+import { PlayerMedSection } from './components/tabs/MedicalTab';
 import { MobileCoachMatchApp } from './components/MobileCoachMatchApp';
 import { MedicalSubmissionPayload } from './components/MedicalTestSheet';
 import { SplashOverlay } from './components/SplashOverlay';
@@ -143,12 +162,24 @@ export default function App() {
     initialUrlMode === 'jugador' ? 'mobile' : 'dt'
   );
   const [mobileDtMode, setMobileDtMode] = useState<boolean>(initialUrlMode === 'dt');
+  const [authenticatedCoach, setAuthenticatedCoach] = useState<StaffAccount | null>(() => {
+    try {
+      const raw = sessionStorage.getItem('futbol_in_mobile_coach_session_v1');
+      return raw ? (JSON.parse(raw) as StaffAccount) : null;
+    } catch {
+      return null;
+    }
+  });
   const [phoneDrawerOpen, setPhoneDrawerOpen] = useState<boolean>(false);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const dtIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const dtSyncedRef = useRef<boolean>(false);
   const syncedTrainingIdsRef = useRef<Set<string>>(new Set());
-  const syncedAccessMapRef = useRef<Map<number, string>>(new Map());
+  const syncedAccessMapRef = useRef<Map<string, string>>(new Map());
+  const syncedWorkspaceSigRef = useRef<Map<string, string>>(new Map());
+
+  const activeClubId = localClubState.clubId || DEFAULT_CLUB_ID;
 
   // Firebase Auth & Real-time Cloud Sync State
   const [authReady, setAuthReady] = useState<boolean>(false);
@@ -156,6 +187,17 @@ export default function App() {
   const [cloudConnecting, setCloudConnecting] = useState<boolean>(false);
   const [wipeModalOpen, setWipeModalOpen] = useState<boolean>(false);
   const [wipingCloud, setWipingCloud] = useState<boolean>(false);
+  const [cloudWorkspaces, setCloudWorkspaces] = useState<CloudWorkspaceDoc[]>([]);
+  const [workspacesIndex, setWorkspacesIndex] = useState<WorkspaceSummary[]>(() =>
+    loadAllLocalWorkspaces(localClubState).workspaces.map((entry) => ({
+      id: entry.id,
+      mode: entry.mode,
+      clubName: entry.clubName,
+      clubCrest: entry.clubCrest,
+      dtName: entry.dtName,
+      squadCount: entry.state.squad.length,
+    }))
+  );
   const [cloudTrainings, setCloudTrainings] = useState<CloudTrainingDoc[]>([]);
   const [cloudMedicalResponses, setCloudMedicalResponses] = useState<CloudMedicalResponseDoc[]>([]);
   const [cloudPlayerAccess, setCloudPlayerAccess] = useState<CloudPlayerAccessDoc[]>([]);
@@ -170,6 +212,7 @@ export default function App() {
   } | null>(null);
   const [activeTab, setActiveTab] = useState<PlayerTabKey>('overview');
   const [selectedDate, setSelectedDate] = useState<string>(TODAY);
+  const [requestedMedSection, setRequestedMedSection] = useState<PlayerMedSection | null>(null);
   const [activeTestModal, setActiveTestModal] = useState<{
     instrument: MedicalInstrumentKey;
     dateIso: string;
@@ -180,6 +223,22 @@ export default function App() {
   useEffect(() => {
     saveClubState(localClubState);
   }, [localClubState]);
+
+  const switchDtIframeWorkspace = useCallback((workspaceId: string) => {
+    const win = dtIframeRef.current?.contentWindow;
+    if (!win || !workspaceId) return;
+    try {
+      win.postMessage(
+        {
+          type: 'FI_SWITCH_WORKSPACE',
+          workspaceId,
+        },
+        window.location.origin
+      );
+    } catch {
+      // ignore iframe not ready
+    }
+  }, []);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => {
@@ -242,6 +301,7 @@ export default function App() {
   // Subscribe to Firestore real-time collections when user is signed into Google Cloud
   useEffect(() => {
     if (!authReady || !firebaseUser || !firebaseUser.emailVerified) {
+      setCloudWorkspaces([]);
       setCloudTrainings([]);
       setCloudMedicalResponses([]);
       setCloudPlayerAccess([]);
@@ -249,12 +309,33 @@ export default function App() {
       return;
     }
 
+    const unsubWorkspaces = subscribeCloudWorkspaces(
+      (docs) => {
+        setCloudWorkspaces(docs);
+      },
+      () => {
+        // optional workspace branding sync
+      }
+    );
+
     const unsubTrainings = subscribeCloudTrainings(
       (docs) => {
-        docs.forEach((d) => syncedTrainingIdsRef.current.add(d.id));
+        docs.forEach((d) => {
+          syncedTrainingIdsRef.current.add(d.id);
+          if (d.scope === 'group') {
+            syncedTrainingIdsRef.current.add(
+              `${d.id}|${d.date}|${d.title}|${JSON.stringify(d.playerGrades || {})}|${JSON.stringify(d.completedBy || {})}`
+            );
+          } else {
+            syncedTrainingIdsRef.current.add(
+              `${d.id}|${d.date}|${d.title}|${d.completed ? 1 : 0}`
+            );
+          }
+        });
         setCloudTrainings(docs);
       },
-      () => showToast('No se pudieron sincronizar los entrenamientos en la nube')
+      () => showToast('No se pudieron sincronizar los entrenamientos en la nube'),
+      activeClubId
     );
 
     const unsubMedical = subscribeCloudMedicalResponses(
@@ -263,17 +344,25 @@ export default function App() {
         setCloudMedicalResponses(docs);
         pushMedicalResponsesToDtIframe(docs);
       },
-      () => showToast('No se pudieron sincronizar las encuestas médicas')
+      () => showToast('No se pudieron sincronizar las encuestas médicas'),
+      activeClubId
     );
 
     const unsubAccess = subscribeCloudPlayerAccess(
       (docs) => {
-        docs.forEach((d) => syncedAccessMapRef.current.set(d.playerId, d.accessCode));
+        docs.forEach((d) => {
+          const photoTag = isCustomPlayerPhoto(d.photo) ? `${d.photo!.length}:${d.photo!.slice(0, 48)}` : '';
+          syncedAccessMapRef.current.set(
+            `${d.clubId || activeClubId}:${d.playerId}`,
+            `${d.clubId || activeClubId}|${d.name}|${d.number}|${d.posCode}|${d.accessCode || '1902'}|${d.clinicalStatus}|${photoTag}`
+          );
+        });
         setCloudPlayerAccess(docs);
       },
       () => {
         // optional roster access overrides
-      }
+      },
+      activeClubId
     );
 
     const unsubMessages = subscribeCloudMessages(
@@ -284,16 +373,25 @@ export default function App() {
       },
       () => {
         // optional cloud message sync
-      }
+      },
+      activeClubId
     );
 
     return () => {
+      unsubWorkspaces();
       unsubTrainings();
       unsubMedical();
       unsubAccess();
       unsubMessages();
     };
-  }, [authReady, firebaseUser, showToast, pushMedicalResponsesToDtIframe, pushMessagesToDtIframe]);
+  }, [
+    authReady,
+    firebaseUser,
+    activeClubId,
+    showToast,
+    pushMedicalResponsesToDtIframe,
+    pushMessagesToDtIframe,
+  ]);
 
   // Listen for live state updates coming FROM the user's original DT web page (/dt-suite/index.html)
   useEffect(() => {
@@ -303,15 +401,41 @@ export default function App() {
       if (!data || typeof data !== 'object') return;
 
       if (data.type === 'FI_DT_STATE_SYNC' && data.state) {
+        dtSyncedRef.current = true;
+        if (Array.isArray(data.workspacesIndex)) {
+          setWorkspacesIndex(data.workspacesIndex as WorkspaceSummary[]);
+        }
         setLocalClubState((prev) => {
           const mapped = mapRawDtStateToClubState(data.state as Record<string, unknown>, prev);
+          const targetClubId = mapped.clubId || DEFAULT_CLUB_ID;
+          const idPrefix = targetClubId === DEFAULT_CLUB_ID ? '' : `${targetClubId}_`;
 
-          // If DT is connected to Firebase Cloud as Admin, push any newly created trainings or updated codes to Firestore!
+          // If DT is connected to Firebase Cloud as Admin, push workspace branding, trainings, and player access to Firestore!
           if (firebaseUser && isStaffAdminUser(firebaseUser)) {
+            const wsSig = `${targetClubId}|${mapped.workspaceMode || 'team'}|${mapped.clubName || ''}|${(mapped.clubCrest || '').length}:${(mapped.clubCrest || '').slice(0, 40)}`;
+            if (syncedWorkspaceSigRef.current.get(targetClubId) !== wsSig) {
+              syncedWorkspaceSigRef.current.set(targetClubId, wsSig);
+              const dtAcc = (mapped.staffAccounts || []).find(
+                (a) => a.role === 'DT' || a.role === 'SuperAdmin'
+              );
+              void saveCloudWorkspace(firebaseUser, {
+                id: targetClubId,
+                mode: mapped.workspaceMode === 'solo' ? 'solo' : 'team',
+                clubName: mapped.clubName || 'Plantel Principal',
+                clubCrest: mapped.clubCrest || '',
+                dtName: dtAcc?.fullName || 'Director Técnico',
+              }).catch(() => {
+                syncedWorkspaceSigRef.current.delete(targetClubId);
+              });
+            }
+
             mapped.groupTrainings.forEach((gt) => {
-              const safeId = `dt_g_${gt.id}`.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 64);
-              if (!syncedTrainingIdsRef.current.has(safeId) && !gt.id.startsWith('gt_')) {
-                syncedTrainingIdsRef.current.add(safeId);
+              const safeId = `${idPrefix}dt_g_${gt.id}`.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 64);
+              const gradesSig = JSON.stringify(gt.playerGrades || {});
+              const compSig = JSON.stringify(gt.completedBy || {});
+              const syncKey = `${safeId}|${gt.date}|${gt.title}|${gradesSig}|${compSig}`;
+              if (!syncedTrainingIdsRef.current.has(syncKey)) {
+                syncedTrainingIdsRef.current.add(syncKey);
                 void saveCloudTraining(
                   firebaseUser,
                   {
@@ -325,21 +449,25 @@ export default function App() {
                     mediaUrl: gt.media?.url || '',
                     mediaLabel: gt.media?.label || '',
                     activities: gt.activities || [],
+                    playerGrades: gt.playerGrades,
+                    completedBy: gt.completedBy,
                   },
-                  safeId
+                  safeId,
+                  targetClubId
                 ).catch(() => {
-                  syncedTrainingIdsRef.current.delete(safeId);
+                  syncedTrainingIdsRef.current.delete(syncKey);
                 });
               }
             });
 
             mapped.squad.forEach((p) => {
               p.individualTrainings.forEach((it) => {
-                const safeId = `dt_i_${p.id}_${it.id}`
+                const safeId = `${idPrefix}dt_i_${p.id}_${it.id}`
                   .replace(/[^a-zA-Z0-9_\-]/g, '_')
                   .slice(0, 64);
-                if (!syncedTrainingIdsRef.current.has(safeId) && !it.id.startsWith('ind_')) {
-                  syncedTrainingIdsRef.current.add(safeId);
+                const syncKey = `${safeId}|${it.date}|${it.title}|${it.completed ? 1 : 0}`;
+                if (!syncedTrainingIdsRef.current.has(syncKey)) {
+                  syncedTrainingIdsRef.current.add(syncKey);
                   void saveCloudTraining(
                     firebaseUser,
                     {
@@ -353,20 +481,30 @@ export default function App() {
                       mediaUrl: it.media?.url || '',
                       mediaLabel: it.media?.label || '',
                       activities: it.activities || [],
+                      completed: Boolean(it.completed),
+                      completedAt: it.completedAt || '',
                     },
-                    safeId
+                    safeId,
+                    targetClubId
                   ).catch(() => {
-                    syncedTrainingIdsRef.current.delete(safeId);
+                    syncedTrainingIdsRef.current.delete(syncKey);
                   });
                 }
               });
 
-              const syncSig = `${p.name}|${p.number}|${p.posCode}|${p.accessCode || '1902'}|${p.clinicalStatus}`;
-              const prevSig = syncedAccessMapRef.current.get(p.id);
+              const photoTag = isCustomPlayerPhoto(p.photo) ? `${p.photo!.length}:${p.photo!.slice(0, 48)}` : '';
+              const accessKey = `${targetClubId}:${p.id}`;
+              const syncSig = `${targetClubId}|${p.name}|${p.number}|${p.posCode}|${p.accessCode || '1902'}|${p.clinicalStatus}|${photoTag}`;
+              const prevSig = syncedAccessMapRef.current.get(accessKey);
               if (prevSig !== syncSig) {
-                syncedAccessMapRef.current.set(p.id, syncSig);
-                void saveCloudPlayerAccessCode(firebaseUser, p, p.accessCode || '1902').catch(() => {
-                  syncedAccessMapRef.current.delete(p.id);
+                syncedAccessMapRef.current.set(accessKey, syncSig);
+                void saveCloudPlayerAccessCode(
+                  firebaseUser,
+                  p,
+                  p.accessCode || '1902',
+                  targetClubId
+                ).catch(() => {
+                  syncedAccessMapRef.current.delete(accessKey);
                 });
               }
             });
@@ -407,13 +545,34 @@ export default function App() {
           ? { type: 'link', url: t.mediaUrl, label: t.mediaLabel || 'Ver referencia', fileName: '' }
           : undefined,
         activities: t.activities,
+        playerGrades: t.playerGrades,
+        completedBy: t.completedBy,
       }));
 
+    const cloudGroupByKey = new Map<string, TrainingSession>();
+    cloudGroupSessions.forEach((cg) => cloudGroupByKey.set(`${cg.date}|${cg.title}`, cg));
+    const mergedLocalGroup = localClubState.groupTrainings.map((g) => {
+      const cloudMatch = cloudGroupByKey.get(`${g.date}|${g.title}`);
+      if (!cloudMatch) return g;
+      const mergedGrades =
+        cloudMatch.playerGrades && (!g.playerGrades || Object.keys(g.playerGrades).length === 0)
+          ? cloudMatch.playerGrades
+          : g.playerGrades;
+      const mergedCompletedBy =
+        g.completedBy || cloudMatch.completedBy
+          ? { ...(cloudMatch.completedBy || {}), ...(g.completedBy || {}) }
+          : undefined;
+      return {
+        ...g,
+        playerGrades: mergedGrades,
+        completedBy: mergedCompletedBy,
+      };
+    });
     const existingGroupTitles = new Set(
-      localClubState.groupTrainings.map((g) => `${g.date}|${g.title}`)
+      mergedLocalGroup.map((g) => `${g.date}|${g.title}`)
     );
     const mergedGroupTrainings = [
-      ...localClubState.groupTrainings,
+      ...mergedLocalGroup,
       ...cloudGroupSessions.filter((g) => !existingGroupTitles.has(`${g.date}|${g.title}`)),
     ];
 
@@ -437,11 +596,22 @@ export default function App() {
               }
             : undefined,
           activities: t.activities,
+          completed: Boolean(t.completed),
+          completedAt: t.completedAt || '',
         }));
 
-      const existingIndKeys = new Set(p.individualTrainings.map((s) => `${s.date}|${s.title}`));
+      const cloudIndByKey = new Map<string, TrainingSession>();
+      cloudIndSessions.forEach((ci) => cloudIndByKey.set(`${ci.date}|${ci.title}`, ci));
+      const mergedLocalInd = p.individualTrainings.map((s) => {
+        const cloudMatch = cloudIndByKey.get(`${s.date}|${s.title}`);
+        if (cloudMatch && cloudMatch.completed && !s.completed) {
+          return { ...s, completed: true, completedAt: cloudMatch.completedAt || s.completedAt };
+        }
+        return s;
+      });
+      const existingIndKeys = new Set(mergedLocalInd.map((s) => `${s.date}|${s.title}`));
       const mergedIndTrainings = [
-        ...p.individualTrainings,
+        ...mergedLocalInd,
         ...cloudIndSessions.filter((s) => !existingIndKeys.has(`${s.date}|${s.title}`)),
       ];
 
@@ -488,8 +658,16 @@ export default function App() {
         }
       });
 
+      const resolvedPhoto =
+        dtSyncedRef.current && isCustomPlayerPhoto(p.photo)
+          ? p.photo
+          : isCustomPlayerPhoto(accessOverride?.photo)
+            ? accessOverride?.photo
+            : p.photo;
+
       return {
         ...p,
+        photo: resolvedPhoto,
         accessCode: accessOverride?.accessCode || p.accessCode,
         clinicalStatus: accessOverride?.clinicalStatus || p.clinicalStatus,
         individualTrainings: mergedIndTrainings,
@@ -509,8 +687,14 @@ export default function App() {
           Number(doc.number) || 0,
           doc.posCode || 'MC_C'
         );
+        base.clubId = activeClubId;
+        base.playerMode =
+          doc.playerMode || (activeClubId === SOLO_WORKSPACE_ID ? 'solo' : 'team');
         base.accessCode = doc.accessCode || '1902';
         base.clinicalStatus = doc.clinicalStatus || 'Óptimo';
+        if (isCustomPlayerPhoto(doc.photo)) {
+          base.photo = doc.photo;
+        }
         mergedSquad.push(base);
       });
 
@@ -574,13 +758,39 @@ export default function App() {
         };
       });
 
+    const cloudWs = cloudWorkspaces.find((w) => w.id === activeClubId);
+    const resolvedClubName =
+      dtSyncedRef.current && localClubState.clubName
+        ? localClubState.clubName
+        : cloudWs?.clubName || localClubState.clubName;
+    const resolvedClubCrest =
+      dtSyncedRef.current && localClubState.clubCrest
+        ? localClubState.clubCrest
+        : cloudWs?.clubCrest || localClubState.clubCrest;
+    const resolvedWorkspaceMode =
+      localClubState.workspaceMode ||
+      cloudWs?.mode ||
+      (activeClubId === SOLO_WORKSPACE_ID ? 'solo' : 'team');
+
     return {
       ...localClubState,
+      clubId: activeClubId,
+      workspaceMode: resolvedWorkspaceMode,
+      clubName: resolvedClubName,
+      clubCrest: resolvedClubCrest,
       squad: mergedSquad,
       groupTrainings: mergedGroupTrainings,
       messages: [...extraCloudMessages, ...localClubState.messages],
     };
-  }, [localClubState, cloudTrainings, cloudMedicalResponses, cloudPlayerAccess, cloudMessages]);
+  }, [
+    localClubState,
+    activeClubId,
+    cloudWorkspaces,
+    cloudTrainings,
+    cloudMedicalResponses,
+    cloudPlayerAccess,
+    cloudMessages,
+  ]);
 
   const handleConnectCloud = async () => {
     setCloudConnecting(true);
@@ -607,7 +817,7 @@ export default function App() {
     if (!firebaseUser || !isAdmin || wipingCloud) return;
     setWipingCloud(true);
     try {
-      const deleted = await wipeCloudDatabase(firebaseUser);
+      const deleted = await wipeCloudDatabase(firebaseUser, activeClubId);
       syncedTrainingIdsRef.current.clear();
       syncedAccessMapRef.current.clear();
       setCloudTrainings([]);
@@ -653,6 +863,12 @@ export default function App() {
     return clubState.squad.find((p) => p.id === loggedInPlayerId) || null;
   }, [clubState.squad, loggedInPlayerId]);
 
+  const isSoloPlayer = Boolean(
+    clubState.workspaceMode === 'solo' || activePlayer?.playerMode === 'solo'
+  );
+  const effectiveGroupTrainings = isSoloPlayer ? [] : clubState.groupTrainings;
+  const effectiveGroupRecovery = isSoloPlayer ? [] : clubState.groupRecoverySessions;
+
   const scheduledToday = useMemo(() => {
     if (!activePlayer) return [];
     return getScheduledTestsForDate(clubState.scheduledMedTests, TODAY, activePlayer.id);
@@ -665,13 +881,27 @@ export default function App() {
     );
   }, [scheduledToday, activePlayer]);
 
-  const handleLoginSuccess = (player: Player) => {
+  const handleLoginSuccess = (
+    player: Player,
+    workspaceId?: string,
+    workspaceState?: ClubState
+  ) => {
+    if (workspaceState && workspaceId && workspaceId !== activeClubId) {
+      setLocalClubState(workspaceState);
+      switchDtIframeWorkspace(workspaceId);
+    }
     setLoggedInPlayerId(player.id);
     setActiveTab('overview');
     setSelectedDate(TODAY);
     setActiveTestModal(null);
     setLoginPrefill(null);
-    showToast(`Bienvenido, #${player.number} ${player.name}`);
+    const clubLabel =
+      workspaceState?.workspaceMode === 'solo' || player.playerMode === 'solo'
+        ? 'Modo Individual'
+        : workspaceState?.clubName || clubState.clubName || '';
+    showToast(
+      `Bienvenido, #${player.number} ${player.name}${clubLabel ? ` · ${clubLabel}` : ''}`
+    );
   };
 
   const handleLogout = () => {
@@ -680,8 +910,38 @@ export default function App() {
     setToastMessage(null);
   };
 
+  const handleGoToKinesio = useCallback(() => {
+    setActiveTab('tests');
+    setRequestedMedSection('kinesio');
+  }, []);
+
+  const handleClearRequestedMedSection = useCallback(() => {
+    setRequestedMedSection(null);
+  }, []);
+
   const handleOpenTest = (instrument: MedicalInstrumentKey, dateIso: string) => {
     if (!activePlayer) return;
+    const avail = getPlayerTestAvailability(
+      activePlayer,
+      effectiveGroupTrainings,
+      instrument,
+      dateIso,
+      effectiveGroupRecovery
+    );
+    if (avail.status === 'locked_until_training') {
+      setSelectedDate(dateIso);
+      if (avail.unlockTarget === 'kinesio') {
+        setActiveTab('tests');
+        setRequestedMedSection('kinesio');
+      } else {
+        setActiveTab('training');
+      }
+      showToast(
+        avail.reason ||
+          'Completa tus entrenamientos y sesiones de kinesiología del día para habilitar el Test Post-Entreno (s-RPE).'
+      );
+      return;
+    }
     setSelectedDate(dateIso);
     setActiveTab('tests');
     setActiveTestModal({ instrument, dateIso });
@@ -689,6 +949,28 @@ export default function App() {
 
   const handleSubmitTest = async (payload: MedicalSubmissionPayload) => {
     if (!activePlayer) return;
+    if (hasPlayerAnsweredTestOnDate(activePlayer, payload.instrument, payload.date)) {
+      setActiveTestModal(null);
+      showToast('Este test ya fue enviado y no se puede modificar.');
+      return;
+    }
+    if (payload.instrument === 'srpe') {
+      const trStatus = getPlayerTrainingStatusForDate(
+        activePlayer,
+        effectiveGroupTrainings,
+        payload.date,
+        effectiveGroupRecovery
+      );
+      if (!trStatus.canAnswerPostTraining) {
+        setActiveTestModal(null);
+        showToast(
+          trStatus.missingReasons.length > 0
+            ? `Falta completar: ${trStatus.missingReasons.join(' · ')} antes de enviar s-RPE.`
+            : 'Completa tus sesiones del día antes de enviar el Test Post-Entreno.'
+        );
+        return;
+      }
+    }
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(
       now.getMinutes()
@@ -743,7 +1025,7 @@ export default function App() {
       [
         {
           id: responseId,
-          clubId: 'mi-club-fc',
+          clubId: activeClubId,
           playerId: activePlayer.id,
           playerName: activePlayer.name,
           playerNumber: activePlayer.number,
@@ -763,18 +1045,22 @@ export default function App() {
     // 2. Save to Firebase Firestore for cross-device PC <-> Mobile sync!
     if (firebaseUser && firebaseUser.emailVerified) {
       try {
-        await saveCloudMedicalResponse(firebaseUser, {
-          playerId: activePlayer.id,
-          playerName: activePlayer.name,
-          playerNumber: activePlayer.number,
-          instrument: payload.instrument,
-          date: payload.date,
-          time: timeStr,
-          summaryText: receiptSummary,
-          severity,
-          primaryValue,
-          metrics,
-        });
+        await saveCloudMedicalResponse(
+          firebaseUser,
+          {
+            playerId: activePlayer.id,
+            playerName: activePlayer.name,
+            playerNumber: activePlayer.number,
+            instrument: payload.instrument,
+            date: payload.date,
+            time: timeStr,
+            summaryText: receiptSummary,
+            severity,
+            primaryValue,
+            metrics,
+          },
+          activeClubId
+        );
       } catch {
         // handled via structured error logger
       }
@@ -931,7 +1217,8 @@ export default function App() {
             body: payload.text,
             dateLabel: `Hoy ${timeStr}`,
           },
-          newId
+          newId,
+          activeClubId
         ).catch(() => {
           // ignore optional cloud sync failure
         });
@@ -940,7 +1227,7 @@ export default function App() {
       showToast(`Mensaje enviado a ${payload.recipient}`);
       return newId;
     },
-    [activePlayer, firebaseUser, showToast]
+    [activePlayer, activeClubId, firebaseUser, showToast]
   );
 
   const handleReplyPlayerMessage = useCallback(
@@ -1014,23 +1301,466 @@ export default function App() {
       }
 
       if (firebaseUser && firebaseUser.emailVerified && targetMsg) {
-        void saveCloudMessage(firebaseUser, {
-          playerId: activePlayer.id,
-          sender: senderLabel,
-          recipients: targetMsg.sender || 'Cuerpo Técnico',
-          subject: targetMsg.subject.startsWith('Re:')
-            ? targetMsg.subject
-            : `Re: ${targetMsg.subject}`,
-          body: text,
-          dateLabel: `Hoy ${timeStr}`,
-        }).catch(() => {
+        void saveCloudMessage(
+          firebaseUser,
+          {
+            playerId: activePlayer.id,
+            sender: senderLabel,
+            recipients: targetMsg.sender || 'Cuerpo Técnico',
+            subject: targetMsg.subject.startsWith('Re:')
+              ? targetMsg.subject
+              : `Re: ${targetMsg.subject}`,
+            body: text,
+            dateLabel: `Hoy ${timeStr}`,
+          },
+          undefined,
+          activeClubId
+        ).catch(() => {
           // ignore optional cloud sync failure
         });
       }
 
       showToast('Respuesta enviada al Cuerpo Técnico');
     },
-    [activePlayer, clubState.messages, firebaseUser, showToast]
+    [activePlayer, activeClubId, clubState.messages, firebaseUser, showToast]
+  );
+
+  const handleMarkTrainingComplete = useCallback(
+    (scope: 'individual' | 'group', sessionId: string) => {
+      if (!activePlayer) return;
+      const completedAt = TODAY;
+
+      if (scope === 'individual') {
+        const existing = activePlayer.individualTrainings.find(
+          (s) => String(s.id) === String(sessionId)
+        );
+        if (!existing) return;
+        if (existing.completed) {
+          showToast(
+            'Esta sesión ya fue completada y no se puede modificar. Puedes seguir viendo los ejercicios y videos.'
+          );
+          return;
+        }
+
+        setLocalClubState((prev) => ({
+          ...prev,
+          squad: prev.squad.map((p) =>
+            p.id !== activePlayer.id
+              ? p
+              : {
+                  ...p,
+                  individualTrainings: p.individualTrainings.map((s) =>
+                    String(s.id) === String(sessionId)
+                      ? { ...s, completed: true, completedAt }
+                      : s
+                  ),
+                }
+          ),
+        }));
+
+        const dtWin = dtIframeRef.current?.contentWindow;
+        if (dtWin) {
+          try {
+            dtWin.postMessage(
+              {
+                type: 'FI_MOBILE_IND_TRAINING_COMPLETE',
+                playerId: activePlayer.id,
+                sessionId,
+                completed: true,
+                completedAt,
+                notifyToast: `#${activePlayer.number} ${activePlayer.name} completó: ${existing.title}`,
+              },
+              window.location.origin
+            );
+          } catch {
+            // ignore iframe not ready
+          }
+        } else {
+          try {
+            const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+            if (dtRaw) {
+              const parsed = JSON.parse(dtRaw) as {
+                squad?: Array<{
+                  id: number;
+                  individualTrainings?: Array<{
+                    id: string;
+                    completed?: boolean;
+                    completedAt?: string;
+                  }>;
+                }>;
+              };
+              const pTarget = Array.isArray(parsed.squad)
+                ? parsed.squad.find((x) => Number(x.id) === Number(activePlayer.id))
+                : null;
+              const sTarget = pTarget?.individualTrainings?.find(
+                (s) => String(s.id) === String(sessionId)
+              );
+              if (sTarget) {
+                sTarget.completed = true;
+                sTarget.completedAt = completedAt;
+                localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+              }
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        if (firebaseUser && firebaseUser.emailVerified) {
+          const idPrefix = activeClubId === DEFAULT_CLUB_ID ? '' : `${activeClubId}_`;
+          const cloudMatch = cloudTrainings.find(
+            (ct) =>
+              ct.scope === 'individual' &&
+              ct.targetPlayerId === activePlayer.id &&
+              (ct.id === sessionId ||
+                ct.id ===
+                  `${idPrefix}dt_i_${activePlayer.id}_${sessionId}`
+                    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+                    .slice(0, 64) ||
+                ct.id ===
+                  `dt_i_${activePlayer.id}_${sessionId}`
+                    .replace(/[^a-zA-Z0-9_\-]/g, '_')
+                    .slice(0, 64) ||
+                (ct.date === existing.date && ct.title === existing.title))
+          );
+          if (cloudMatch) {
+            void updateCloudIndividualCompletion(cloudMatch.id, true, completedAt);
+          }
+        }
+
+        const simulatedPlayer: Player = {
+          ...activePlayer,
+          individualTrainings: activePlayer.individualTrainings.map((s) =>
+            String(s.id) === String(sessionId) ? { ...s, completed: true, completedAt } : s
+          ),
+        };
+        const afterStatus = getPlayerTrainingStatusForDate(
+          simulatedPlayer,
+          effectiveGroupTrainings,
+          existing.date,
+          effectiveGroupRecovery
+        );
+        showToast(
+          afterStatus.allCompleted
+            ? '¡Sesiones del día listas! Ya se habilitó el Test Post-Entreno (s-RPE).'
+            : `¡Sesión "${existing.title}" completada! Puedes seguir viendo sus ejercicios y videos.`
+        );
+        return;
+      }
+
+      // Group training completion by player (irreversible, exercises & videos remain visible)
+      const existingGroup = clubState.groupTrainings.find(
+        (g) => String(g.id) === String(sessionId)
+      );
+      if (!existingGroup) return;
+      if (isGroupSessionCompletedByPlayer(existingGroup, activePlayer.id)) {
+        showToast(
+          'Esta sesión ya fue completada y no se puede modificar. Puedes seguir viendo los ejercicios y videos.'
+        );
+        return;
+      }
+
+      const pidKey = String(activePlayer.id);
+      setLocalClubState((prev) => ({
+        ...prev,
+        groupTrainings: prev.groupTrainings.map((g) =>
+          String(g.id) === String(sessionId)
+            ? {
+                ...g,
+                completedBy: { ...(g.completedBy || {}), [pidKey]: completedAt },
+              }
+            : g
+        ),
+      }));
+
+      const dtWin = dtIframeRef.current?.contentWindow;
+      if (dtWin) {
+        try {
+          dtWin.postMessage(
+            {
+              type: 'FI_MOBILE_GROUP_TRAINING_COMPLETE',
+              playerId: activePlayer.id,
+              sessionId,
+              completedAt,
+              notifyToast: `#${activePlayer.number} ${activePlayer.name} completó sesión grupal: ${existingGroup.title}`,
+            },
+            window.location.origin
+          );
+        } catch {
+          // ignore iframe not ready
+        }
+      } else {
+        try {
+          const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+          if (dtRaw) {
+            const parsed = JSON.parse(dtRaw) as {
+              groupTrainings?: Array<{
+                id: string;
+                completedBy?: Record<string, string>;
+              }>;
+            };
+            const gTarget = Array.isArray(parsed.groupTrainings)
+              ? parsed.groupTrainings.find((g) => String(g.id) === String(sessionId))
+              : null;
+            if (gTarget) {
+              gTarget.completedBy = { ...(gTarget.completedBy || {}), [pidKey]: completedAt };
+              localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+            }
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      if (firebaseUser && firebaseUser.emailVerified) {
+        const idPrefix = activeClubId === DEFAULT_CLUB_ID ? '' : `${activeClubId}_`;
+        const cloudMatch = cloudTrainings.find(
+          (ct) =>
+            ct.scope === 'group' &&
+            (ct.id === sessionId ||
+              ct.id === `${idPrefix}dt_g_${sessionId}`.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 64) ||
+              ct.id === `dt_g_${sessionId}`.replace(/[^a-zA-Z0-9_\-]/g, '_').slice(0, 64) ||
+              (ct.date === existingGroup.date && ct.title === existingGroup.title))
+        );
+        if (cloudMatch) {
+          void updateCloudGroupCompletion(cloudMatch.id, activePlayer.id, completedAt);
+        }
+      }
+
+      const simulatedGroups = clubState.groupTrainings.map((g) =>
+        String(g.id) === String(sessionId)
+          ? { ...g, completedBy: { ...(g.completedBy || {}), [pidKey]: completedAt } }
+          : g
+      );
+      const afterStatus = getPlayerTrainingStatusForDate(
+        activePlayer,
+        isSoloPlayer ? [] : simulatedGroups,
+        existingGroup.date,
+        effectiveGroupRecovery
+      );
+      showToast(
+        afterStatus.allCompleted
+          ? '¡Sesiones del día listas! Ya se habilitó el Test Post-Entreno (s-RPE).'
+          : `¡Sesión "${existingGroup.title}" completada! Puedes seguir viendo sus ejercicios y videos.`
+      );
+    },
+    [
+      activePlayer,
+      activeClubId,
+      isSoloPlayer,
+      clubState.groupTrainings,
+      effectiveGroupTrainings,
+      effectiveGroupRecovery,
+      cloudTrainings,
+      firebaseUser,
+      showToast,
+    ]
+  );
+
+  const handleMarkKinesioComplete = useCallback(
+    (scope: 'individual' | 'group', sessionId: string) => {
+      if (!activePlayer) return;
+      const completedAt = TODAY;
+      const pidKey = String(activePlayer.id);
+
+      if (scope === 'individual') {
+        const existing = (activePlayer.kinesioSessions || []).find(
+          (k) => String(k.id) === String(sessionId)
+        );
+        if (!existing) return;
+        if (isKinesioSessionCompletedByPlayer(existing, 'individual', activePlayer.id)) {
+          showToast(
+            'Esta sesión de kinesiología ya fue completada y no se puede modificar. Puedes seguir viendo sus ejercicios y videos.'
+          );
+          return;
+        }
+
+        setLocalClubState((prev) => ({
+          ...prev,
+          squad: prev.squad.map((p) =>
+            p.id !== activePlayer.id
+              ? p
+              : {
+                  ...p,
+                  kinesioSessions: (p.kinesioSessions || []).map((k) =>
+                    String(k.id) === String(sessionId)
+                      ? { ...k, completed: true, completedAt }
+                      : k
+                  ),
+                }
+          ),
+        }));
+
+        const dtWin = dtIframeRef.current?.contentWindow;
+        if (dtWin) {
+          try {
+            dtWin.postMessage(
+              {
+                type: 'FI_MOBILE_KINESIO_COMPLETE',
+                scope: 'individual',
+                playerId: activePlayer.id,
+                sessionId,
+                completedAt,
+                notifyToast: `#${activePlayer.number} ${activePlayer.name} completó kinesiología: ${existing.title}`,
+              },
+              window.location.origin
+            );
+          } catch {
+            // ignore iframe not ready
+          }
+        } else {
+          try {
+            const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+            if (dtRaw) {
+              const parsed = JSON.parse(dtRaw) as {
+                squad?: Array<{
+                  id: number;
+                  kinesioSessions?: Array<{
+                    id: string;
+                    completed?: boolean;
+                    completedAt?: string;
+                  }>;
+                }>;
+              };
+              const pTarget = Array.isArray(parsed.squad)
+                ? parsed.squad.find((x) => Number(x.id) === Number(activePlayer.id))
+                : null;
+              const kTarget = pTarget?.kinesioSessions?.find(
+                (k) => String(k.id) === String(sessionId)
+              );
+              if (kTarget) {
+                kTarget.completed = true;
+                kTarget.completedAt = completedAt;
+                localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+              }
+            }
+          } catch {
+            // ignore storage errors
+          }
+        }
+
+        const simulatedPlayer: Player = {
+          ...activePlayer,
+          kinesioSessions: (activePlayer.kinesioSessions || []).map((k) =>
+            String(k.id) === String(sessionId) ? { ...k, completed: true, completedAt } : k
+          ),
+        };
+        const afterStatus = getPlayerTrainingStatusForDate(
+          simulatedPlayer,
+          effectiveGroupTrainings,
+          existing.date,
+          effectiveGroupRecovery
+        );
+        showToast(
+          afterStatus.allCompleted
+            ? '¡Sesiones del día listas! Ya se habilitó el Test Post-Entreno (s-RPE).'
+            : `Sesión de kinesiología "${existing.title}" completada (ejercicios y videos siguen visibles).`
+        );
+        return;
+      }
+
+      const existingGrp = (clubState.groupRecoverySessions || []).find(
+        (k) => String(k.id) === String(sessionId)
+      );
+      if (!existingGrp) return;
+      if (
+        isKinesioSessionCompletedByPlayer(
+          existingGrp,
+          'group',
+          activePlayer.id,
+          clubState.groupTrainings
+        )
+      ) {
+        showToast(
+          'Esta sesión de recuperación ya fue completada y no se puede modificar. Puedes seguir viendo sus ejercicios y videos.'
+        );
+        return;
+      }
+
+      setLocalClubState((prev) => ({
+        ...prev,
+        groupRecoverySessions: (prev.groupRecoverySessions || []).map((k) =>
+          String(k.id) === String(sessionId)
+            ? { ...k, completedBy: { ...(k.completedBy || {}), [pidKey]: completedAt } }
+            : k
+        ),
+        groupTrainings: (prev.groupTrainings || []).map((g) =>
+          String(g.id) === `gt_${sessionId}`
+            ? { ...g, completedBy: { ...(g.completedBy || {}), [pidKey]: completedAt } }
+            : g
+        ),
+      }));
+
+      const dtWin = dtIframeRef.current?.contentWindow;
+      if (dtWin) {
+        try {
+          dtWin.postMessage(
+            {
+              type: 'FI_MOBILE_KINESIO_COMPLETE',
+              scope: 'group',
+              playerId: activePlayer.id,
+              sessionId,
+              completedAt,
+              notifyToast: `#${activePlayer.number} ${activePlayer.name} completó recuperación: ${existingGrp.title}`,
+            },
+            window.location.origin
+          );
+        } catch {
+          // ignore iframe not ready
+        }
+      } else {
+        try {
+          const dtRaw = localStorage.getItem(DT_STORAGE_KEY);
+          if (dtRaw) {
+            const parsed = JSON.parse(dtRaw) as {
+              groupRecoverySessions?: Array<{ id: string; completedBy?: Record<string, string> }>;
+              groupTrainings?: Array<{ id: string; completedBy?: Record<string, string> }>;
+            };
+            const kTarget = Array.isArray(parsed.groupRecoverySessions)
+              ? parsed.groupRecoverySessions.find((k) => String(k.id) === String(sessionId))
+              : null;
+            if (kTarget) {
+              kTarget.completedBy = { ...(kTarget.completedBy || {}), [pidKey]: completedAt };
+            }
+            const gTarget = Array.isArray(parsed.groupTrainings)
+              ? parsed.groupTrainings.find((g) => String(g.id) === `gt_${sessionId}`)
+              : null;
+            if (gTarget) {
+              gTarget.completedBy = { ...(gTarget.completedBy || {}), [pidKey]: completedAt };
+            }
+            localStorage.setItem(DT_STORAGE_KEY, JSON.stringify(parsed));
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      const simulatedRec = (clubState.groupRecoverySessions || []).map((k) =>
+        String(k.id) === String(sessionId)
+          ? { ...k, completedBy: { ...(k.completedBy || {}), [pidKey]: completedAt } }
+          : k
+      );
+      const afterStatus = getPlayerTrainingStatusForDate(
+        activePlayer,
+        effectiveGroupTrainings,
+        existingGrp.date,
+        isSoloPlayer ? [] : simulatedRec
+      );
+      showToast(
+        afterStatus.allCompleted
+          ? '¡Sesiones del día listas! Ya se habilitó el Test Post-Entreno (s-RPE).'
+          : `Sesión "${existingGrp.title}" completada (ejercicios y videos siguen visibles).`
+      );
+    },
+    [
+      activePlayer,
+      isSoloPlayer,
+      clubState.groupTrainings,
+      clubState.groupRecoverySessions,
+      effectiveGroupTrainings,
+      effectiveGroupRecovery,
+      showToast,
+    ]
   );
 
   const handleSaveLiveMatch = useCallback(
@@ -1170,16 +1900,47 @@ export default function App() {
     [showToast]
   );
 
+  const handleCoachLoginSuccess = (
+    account: StaffAccount,
+    workspaceId?: string,
+    workspaceState?: ClubState
+  ) => {
+    if (workspaceState && workspaceId && workspaceId !== activeClubId) {
+      setLocalClubState(workspaceState);
+      switchDtIframeWorkspace(workspaceId);
+    }
+    setAuthenticatedCoach(account);
+    setMobileDtMode(true);
+    setLoggedInPlayerId(null);
+    try {
+      sessionStorage.setItem('futbol_in_mobile_coach_session_v1', JSON.stringify(account));
+    } catch {
+      // ignore storage errors
+    }
+    showToast(`Bienvenido, ${account.fullName} (${account.role})`);
+  };
+
+  const handleCoachLogout = () => {
+    setAuthenticatedCoach(null);
+    setMobileDtMode(false);
+    try {
+      sessionStorage.removeItem('futbol_in_mobile_coach_session_v1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
   const renderMobileScreenContent = (allowDtSwitch = false) => {
-    if (allowDtSwitch && mobileDtMode && initialUrlMode !== 'jugador') {
+    if (allowDtSwitch && authenticatedCoach && initialUrlMode !== 'jugador') {
       return (
         <MobileCoachMatchApp
           state={clubState}
+          coachAccount={authenticatedCoach}
           toastMessage={toastMessage}
           cloudEmail={cloudEmail}
           cloudConnecting={cloudConnecting}
           onConnectCloud={handleConnectCloud}
-          onExit={() => setMobileDtMode(false)}
+          onExit={handleCoachLogout}
           onSaveMatch={handleSaveLiveMatch}
           onNotify={showToast}
         />
@@ -1189,18 +1950,19 @@ export default function App() {
     if (!activePlayer) {
       return (
         <PlayerLoginScreen
-          squad={clubState.squad}
+          clubState={clubState}
+          initialMode={allowDtSwitch && mobileDtMode ? 'coach' : 'player'}
           prefill={loginPrefill}
           cloudEmail={cloudEmail}
           cloudConnecting={cloudConnecting}
           onConnectCloud={handleConnectCloud}
           onLoginSuccess={handleLoginSuccess}
-          onReplaySplash={handleReplaySplash}
-          onOpenDtMode={
+          onCoachLoginSuccess={
             allowDtSwitch && initialUrlMode !== 'jugador'
-              ? () => setMobileDtMode(true)
+              ? handleCoachLoginSuccess
               : undefined
           }
+          onReplaySplash={handleReplaySplash}
         />
       );
     }
@@ -1211,6 +1973,9 @@ export default function App() {
         player={activePlayer}
         activeTab={activeTab}
         selectedDate={selectedDate}
+        requestedMedSection={requestedMedSection}
+        onClearRequestedMedSection={handleClearRequestedMedSection}
+        onGoToKinesio={handleGoToKinesio}
         activeTestModal={activeTestModal}
         toastMessage={toastMessage}
         onSelectTab={setActiveTab}
@@ -1221,6 +1986,8 @@ export default function App() {
         onSubmitTest={handleSubmitTest}
         onSendNewMessage={handleSendPlayerMessage}
         onReplyMessage={handleReplyPlayerMessage}
+        onMarkTrainingComplete={handleMarkTrainingComplete}
+        onMarkKinesioComplete={handleMarkKinesioComplete}
       />
     );
   };
@@ -1453,86 +2220,171 @@ export default function App() {
                         </p>
                       </div>
 
-                      {clubState.squad.length === 0 ? (
-                        <div className="rounded-xl bg-slate-50 border border-dashed border-slate-300 p-6 text-center space-y-2.5">
-                          <div className="text-sm font-bold text-slate-900">
-                            Base de datos 0 km — Sin jugadores cargados aún
-                          </div>
-                          <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
-                            Ingresa como <strong>Franco R López (DT)</strong> en <strong>Mi Página DT (Original)</strong> y agrega tus jugadores reales en <strong>Plantilla</strong>. Sus accesos aparecerán automáticamente aquí.
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() => setDesktopMode('dt')}
-                            className="h-9 px-4 rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-xs font-bold inline-flex items-center gap-1.5"
-                          >
-                            <Monitor className="w-3.5 h-3.5" />
-                            Ir a Mi Página DT
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-2 gap-2.5">
-                          {clubState.squad.slice(0, 10).map((p) => (
-                            <div
-                              key={p.id}
-                              className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex flex-col justify-between gap-2.5"
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="min-w-0">
-                                  <div className="text-xs font-bold text-slate-900 truncate">
-                                    <span className="font-mono text-[#9A6B16] mr-1.5">
-                                      #{p.number}
+                      {(() => {
+                        const allEntries = loadAllLocalWorkspaces(clubState).workspaces;
+                        const entriesWithPlayers = allEntries.filter(
+                          (entry) => entry.state.squad.length > 0
+                        );
+                        if (entriesWithPlayers.length === 0) {
+                          return (
+                            <div className="rounded-xl bg-slate-50 border border-dashed border-slate-300 p-6 text-center space-y-2.5">
+                              <div className="text-sm font-bold text-slate-900">
+                                Base de datos 0 km — Sin jugadores cargados aún
+                              </div>
+                              <p className="text-xs text-slate-500 max-w-md mx-auto leading-relaxed">
+                                Ingresa como <strong>Franco R López (SuperAdmin / DT)</strong> en{' '}
+                                <strong>Mi Página DT (Original)</strong> para crear planteles o agregar jugadores en la{' '}
+                                <strong>Carpeta de Individuales</strong>. Sus accesos aparecerán automáticamente aquí.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setDesktopMode('dt')}
+                                className="h-9 px-4 rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-xs font-bold inline-flex items-center gap-1.5"
+                              >
+                                <Monitor className="w-3.5 h-3.5" />
+                                Ir a Mi Página DT
+                              </button>
+                            </div>
+                          );
+                        }
+
+                        return (
+                          <div className="space-y-4">
+                            {entriesWithPlayers.map((entry) => {
+                              const wsIsSolo = entry.mode === 'solo';
+                              return (
+                                <div key={entry.id} className="space-y-2">
+                                  <div className="flex items-center justify-between gap-2 px-1">
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <ClubCrestBadge
+                                        clubName={entry.clubName}
+                                        clubCrest={entry.clubCrest}
+                                        isSolo={wsIsSolo}
+                                        className="w-6 h-6"
+                                      />
+                                      <span className="text-xs font-bold text-slate-900 truncate">
+                                        {entry.clubName}
+                                      </span>
+                                      <span
+                                        className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                                          wsIsSolo
+                                            ? 'bg-amber-100 text-amber-900'
+                                            : 'bg-slate-100 text-slate-600'
+                                        }`}
+                                      >
+                                        {wsIsSolo ? 'Individual · Admin DT' : 'Plantel'}
+                                      </span>
+                                    </div>
+                                    <span className="text-[11px] font-mono text-slate-500 shrink-0">
+                                      {entry.state.squad.length}{' '}
+                                      {entry.state.squad.length === 1 ? 'jugador' : 'jugadores'}
                                     </span>
-                                    {p.name}
                                   </div>
-                                  <div className="text-[11px] text-slate-500 mt-0.5">
-                                    {getPosObj(p.posCode).short} · {p.clinicalStatus}
+
+                                  <div className="grid grid-cols-2 gap-2.5">
+                                    {[...entry.state.squad]
+                                      .sort((a, b) => a.number - b.number)
+                                      .map((p) => (
+                                      <div
+                                        key={`${entry.id}_${p.id}`}
+                                        className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 flex flex-col justify-between gap-2.5"
+                                      >
+                                        <div className="flex items-start justify-between gap-2">
+                                          <div className="flex items-center gap-2 min-w-0">
+                                            <PlayerAvatarSvg
+                                              name={p.name}
+                                              number={p.number}
+                                              photo={p.photo}
+                                              className="w-9 h-9 rounded-xl shrink-0"
+                                            />
+                                            <div className="min-w-0">
+                                              <div className="text-xs font-bold text-slate-900 truncate">
+                                                <span className="font-mono text-[#9A6B16] mr-1.5">
+                                                  #{p.number}
+                                                </span>
+                                                {p.name}
+                                              </div>
+                                              <div className="text-[11px] text-slate-500 mt-0.5">
+                                                {getPosObj(p.posCode).short} · {p.clinicalStatus}
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded-lg shrink-0">
+                                            {p.accessCode}
+                                          </span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setLoginPrefill({
+                                                name: p.name,
+                                                code: p.accessCode,
+                                                nonce: Date.now(),
+                                              })
+                                            }
+                                            className="min-h-[36px] rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
+                                          >
+                                            Autocompletar
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleLoginSuccess(p, entry.id, entry.state)
+                                            }
+                                            className="min-h-[36px] rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-[11px] font-bold"
+                                          >
+                                            Entrar directo
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ))}
                                   </div>
                                 </div>
-                                <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-1 rounded-lg shrink-0">
-                                  {p.accessCode}
-                                </span>
+                              );
+                            })}
+                            {workspacesIndex.length > 1 && (
+                              <div className="text-[11px] text-slate-500 pt-1">
+                                El inicio de sesión detecta automáticamente el plantel o la carpeta individual del jugador según sus credenciales.
                               </div>
-                              <div className="grid grid-cols-2 gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setLoginPrefill({
-                                      name: p.name,
-                                      code: p.accessCode,
-                                      nonce: Date.now(),
-                                    })
-                                  }
-                                  className="min-h-[36px] rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700"
-                                >
-                                  Autocompletar
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleLoginSuccess(p)}
-                                  className="min-h-[36px] rounded-lg bg-[#0B0D11] hover:bg-slate-800 text-[#F3D27A] text-[11px] font-bold"
-                                >
-                                  Entrar directo
-                                </button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                            )}
+                          </div>
+                        );
+                      })()}
                     </section>
                   ) : (
                     <>
                       <section className="rounded-2xl bg-[#0B0D11] text-white p-5 flex items-center justify-between gap-4">
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-bold uppercase tracking-wider text-[#F3D27A]">
-                            Sesión Privada Activa · Código {activePlayer.accessCode}
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          <PlayerAvatarSvg
+                            name={activePlayer.name}
+                            number={activePlayer.number}
+                            photo={activePlayer.photo}
+                            className="w-12 h-12 rounded-xl shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#F3D27A]">
+                              <ClubCrestBadge
+                                clubName={clubState.clubName}
+                                clubCrest={clubState.clubCrest}
+                                isSolo={isSoloPlayer}
+                                className="w-5 h-5"
+                              />
+                              <span className="truncate">
+                                {isSoloPlayer
+                                  ? 'Modo Individual · Admin DT'
+                                  : clubState.clubName || 'Plantel Principal'}
+                              </span>
+                              <span className="text-white/40">·</span>
+                              <span className="shrink-0">Código {activePlayer.accessCode}</span>
+                            </div>
+                            <h2 className="font-display text-lg font-bold text-white mt-0.5 truncate">
+                              #{activePlayer.number} {activePlayer.name}
+                            </h2>
+                            <p className="text-xs text-slate-300 mt-0.5">
+                              {getPosObj(activePlayer.posCode).label} · {activePlayer.clinicalStatus}
+                            </p>
                           </div>
-                          <h2 className="font-display text-lg font-bold text-white mt-0.5 truncate">
-                            #{activePlayer.number} {activePlayer.name}
-                          </h2>
-                          <p className="text-xs text-slate-300 mt-0.5">
-                            {getPosObj(activePlayer.posCode).label} · {activePlayer.clinicalStatus}
-                          </p>
                         </div>
                         <button
                           type="button"
@@ -1544,81 +2396,188 @@ export default function App() {
                         </button>
                       </section>
 
-                      <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9A6B16]">
-                              <ClipboardCheck className="w-4 h-4" />
-                              Cuestionarios Médicos Conectados al Área Médica DT
-                            </div>
-                            <h2 className="font-display text-lg font-bold text-slate-900 mt-0.5">
-                              Tests habilitados hoy ({formatShortDateEs(TODAY)})
-                            </h2>
-                          </div>
-                          <div className="text-right shrink-0">
-                            <div className="font-mono text-xl font-bold text-slate-900 tabular-nums">
-                              {scheduledToday.length - pendingToday.length}/{scheduledToday.length}
-                            </div>
-                            <div className="text-[11px] text-slate-500">Completados</div>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-3">
-                          {MEDICAL_INSTRUMENTS.map((inst) => {
-                            const answered = hasPlayerAnsweredTestOnDate(
-                              activePlayer,
-                              inst.key,
-                              TODAY
-                            );
-                            return (
-                              <div
-                                key={inst.key}
-                                className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 flex flex-col justify-between gap-3"
-                              >
-                                <div>
-                                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                                    <span className="font-display text-sm font-bold text-slate-900">
-                                      {inst.shortName}
-                                    </span>
-                                    {answered ? (
-                                      <span className="flex items-center gap-1 text-emerald-700">
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        Listo hoy
-                                      </span>
-                                    ) : (
-                                      <span className="flex items-center gap-1 text-amber-700">
-                                        <Clock className="w-3.5 h-3.5" />
-                                        Pendiente
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-slate-600 mt-1">{inst.measures}</p>
+                      {(() => {
+                        const overview = getPlayerDailyTestsOverview(
+                          activePlayer,
+                          effectiveGroupTrainings,
+                          effectiveGroupRecovery,
+                          clubState.scheduledMedTests,
+                          selectedDate
+                        );
+                        return (
+                          <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#9A6B16]">
+                                  <ClipboardCheck className="w-4 h-4" />
+                                  Cuestionarios Médicos Conectados al Área Médica DT
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenTest(inst.key, TODAY)}
-                                  className={`min-h-[40px] w-full rounded-xl text-xs font-bold ${
-                                    answered
-                                      ? 'bg-white text-slate-800 border border-slate-200 hover:bg-slate-100'
-                                      : 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
-                                  }`}
-                                >
-                                  {answered ? 'Responder de nuevo' : 'Responder ahora'}
-                                </button>
+                                <h2 className="font-display text-lg font-bold text-slate-900 mt-0.5">
+                                  Estado de tests ({formatShortDateEs(selectedDate)})
+                                </h2>
                               </div>
-                            );
-                          })}
-                        </div>
-                      </section>
+                              <div className="text-right shrink-0">
+                                <div className="font-mono text-xl font-bold text-slate-900 tabular-nums">
+                                  {overview.completedScheduled.length}/{overview.scheduledCount}
+                                </div>
+                                <div className="text-[11px] text-slate-500">Completados</div>
+                              </div>
+                            </div>
+
+                            {/* 3-Column Daily Breakdown: Completados · Faltantes · Bloqueados */}
+                            <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-xl bg-slate-50 border border-slate-200/80 py-2.5">
+                              <div className="px-3">
+                                <div className="flex items-baseline justify-between gap-1">
+                                  <span className="text-[11px] font-semibold text-emerald-700">
+                                    Completados
+                                  </span>
+                                  <span className="font-mono text-sm font-bold text-emerald-800 tabular-nums">
+                                    {overview.completedAll.length}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                                  {overview.completedAll.length > 0
+                                    ? overview.completedAll.map((t) => t.shortName).join(' · ')
+                                    : 'Ninguno aún'}
+                                </div>
+                              </div>
+
+                              <div className="px-3">
+                                <div className="flex items-baseline justify-between gap-1">
+                                  <span className="text-[11px] font-semibold text-amber-700">
+                                    Faltantes hoy
+                                  </span>
+                                  <span className="font-mono text-sm font-bold text-amber-800 tabular-nums">
+                                    {overview.missingScheduled.length}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                                  {overview.missingScheduled.length > 0
+                                    ? overview.missingScheduled.map((t) => t.shortName).join(' · ')
+                                    : 'Sin faltantes'}
+                                </div>
+                              </div>
+
+                              <div className="px-3">
+                                <div className="flex items-baseline justify-between gap-1">
+                                  <span className="text-[11px] font-semibold text-slate-700 inline-flex items-center gap-1">
+                                    <Lock className="w-3 h-3 text-amber-700" />
+                                    Bloqueados
+                                  </span>
+                                  <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                                    {overview.blockedAll.length}
+                                  </span>
+                                </div>
+                                <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                                  {overview.blockedAll.length > 0
+                                    ? overview.blockedAll
+                                        .map((t) =>
+                                          t.availability.missingReasons.length > 0
+                                            ? `${t.shortName}: falta ${t.availability.missingReasons.join(' + ')}`
+                                            : `${t.shortName}: sin sesión hoy`
+                                        )
+                                        .join(' · ')
+                                    : 'Ninguno bloqueado'}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                              {overview.items.map((item) => {
+                                const inst = MEDICAL_INSTRUMENTS.find(
+                                  (i) => i.key === item.instrument
+                                )!;
+                                const avail = item.availability;
+                                const answered = item.bucket === 'completed';
+                                const locked = item.bucket === 'blocked';
+                                const isMissing = item.bucket === 'missing';
+                                const goKinesio = avail.unlockTarget === 'kinesio';
+                                return (
+                                  <div
+                                    key={inst.key}
+                                    className={`rounded-xl border p-3.5 flex flex-col justify-between gap-3 ${
+                                      answered
+                                        ? 'bg-emerald-50/40 border-emerald-200'
+                                        : locked
+                                          ? 'bg-slate-50 border-slate-200'
+                                          : isMissing
+                                            ? 'bg-amber-50/35 border-amber-300/80'
+                                            : 'bg-slate-50 border-slate-200/80'
+                                    }`}
+                                  >
+                                    <div>
+                                      <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                                        <span className="font-display text-sm font-bold text-slate-900">
+                                          {inst.shortName}
+                                        </span>
+                                        {answered ? (
+                                          <span className="flex items-center gap-1 text-emerald-700">
+                                            <CheckCircle2 className="w-3.5 h-3.5" />
+                                            Completado
+                                          </span>
+                                        ) : locked ? (
+                                          <span className="flex items-center gap-1 text-slate-700">
+                                            <Lock className="w-3 h-3 text-amber-700" />
+                                            Bloqueado
+                                          </span>
+                                        ) : isMissing ? (
+                                          <span className="flex items-center gap-1 text-amber-700">
+                                            <Clock className="w-3.5 h-3.5" />
+                                            Faltante hoy
+                                          </span>
+                                        ) : (
+                                          <span className="text-slate-500">Opcional hoy</span>
+                                        )}
+                                      </div>
+                                      <p
+                                        className={`text-xs mt-1 leading-snug ${
+                                          locked ? 'text-amber-900 font-medium' : 'text-slate-600'
+                                        }`}
+                                      >
+                                        {locked ? avail.reason : inst.measures}
+                                      </p>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenTest(inst.key, selectedDate)}
+                                      className={`min-h-[40px] w-full rounded-xl text-xs font-bold transition-colors ${
+                                        answered
+                                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                                          : locked
+                                            ? 'bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100'
+                                            : 'bg-[#0B0D11] text-[#F3D27A] hover:bg-slate-800'
+                                      }`}
+                                    >
+                                      {answered
+                                        ? 'Ver enviado (solo lectura)'
+                                        : locked
+                                          ? goKinesio
+                                            ? 'Ir a Kinesiología'
+                                            : 'Ir a Entrenamientos'
+                                          : 'Responder ahora'}
+                                    </button>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </section>
+                        );
+                      })()}
 
                       <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
                         <h2 className="font-display text-base font-bold text-slate-900">
-                          Pestañas del Jugador Adaptadas a Móvil
+                          {isSoloPlayer
+                            ? 'Pestañas del Modo Individual (Sin secciones grupales)'
+                            : 'Pestañas del Jugador Adaptadas a Móvil'}
                         </h2>
                         <div className="grid grid-cols-2 gap-2.5">
-                          {TAB_GUIDE.map((tab) => {
+                          {TAB_GUIDE.filter((tab) => !(isSoloPlayer && tab.key === 'nextmatch')).map((tab) => {
                             const Icon = tab.icon;
                             const active = activeTab === tab.key;
+                            const subtitle =
+                              isSoloPlayer && tab.key === 'training'
+                                ? 'Agenda semanal táctil y sesiones individuales asignadas por el Admin DT'
+                                : tab.subtitle;
                             return (
                               <button
                                 key={tab.key}
@@ -1648,7 +2607,7 @@ export default function App() {
                                       active ? 'text-slate-300' : 'text-slate-500'
                                     }`}
                                   >
-                                    {tab.subtitle}
+                                    {subtitle}
                                   </p>
                                 </div>
                               </button>

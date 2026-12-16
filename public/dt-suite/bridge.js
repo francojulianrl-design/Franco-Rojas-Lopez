@@ -12,11 +12,36 @@
     }
   }
 
+  function buildWorkspacesIndex() {
+    if (typeof workspaceStore === 'undefined' || !workspaceStore || !workspaceStore.workspaces) return [];
+    return Object.values(workspaceStore.workspaces).map((ws) => ({
+      id: ws.id,
+      mode: ws.mode || 'team',
+      clubName: ws.clubName || 'Plantel Principal',
+      clubCrest: ws.clubCrest || '',
+      dtName: ws.dtName || '',
+      squadCount: Array.isArray(ws.data?.squad) ? ws.data.squad.length : 0,
+    }));
+  }
+
   function broadcastFullState() {
     if (typeof appState === 'undefined' || !appState) return;
+    const ws = typeof getActiveWorkspace === 'function' ? getActiveWorkspace() : null;
+    const stateClone = JSON.parse(JSON.stringify(appState));
+    if (ws) {
+      stateClone.clubId = ws.id;
+      stateClone.workspaceMode = ws.mode;
+      stateClone.clubName = ws.clubName;
+      stateClone.clubCrest = ws.clubCrest || '';
+    }
     safePostToParent({
       type: 'FI_DT_STATE_SYNC',
-      state: JSON.parse(JSON.stringify(appState)),
+      state: stateClone,
+      activeWorkspaceId: ws?.id || stateClone.clubId || 'mi-club-fc',
+      workspaceMode: ws?.mode || stateClone.workspaceMode || 'team',
+      clubName: ws?.clubName || stateClone.clubName || 'Plantel Principal',
+      clubCrest: ws?.clubCrest || stateClone.clubCrest || '',
+      workspacesIndex: buildWorkspacesIndex(),
     });
   }
 
@@ -34,6 +59,12 @@
     try {
       if (typeof updateUnreadBadge === 'function') updateUnreadBadge();
       if (typeof updateMedBadge === 'function') updateMedBadge();
+      if (typeof updateSidebarClubBrandingUi === 'function') updateSidebarClubBrandingUi();
+      if (typeof applyWorkspaceModeUi === 'function') applyWorkspaceModeUi();
+      const adminHub = document.getElementById('viewAdminHub');
+      if (adminHub && adminHub.classList.contains('active-flex') && typeof renderAdminHubView === 'function') {
+        renderAdminHubView();
+      }
       const areaMed = document.getElementById('viewAreaMedica');
       if (areaMed && areaMed.classList.contains('active-flex') && typeof renderAreaMedicaView === 'function') {
         renderAreaMedicaView();
@@ -63,6 +94,10 @@
       const cal = document.getElementById('viewCalendario');
       if (cal && cal.classList.contains('active-flex') && typeof renderCalendarioView === 'function') {
         renderCalendarioView();
+      }
+      const ent = document.getElementById('viewEntrenamiento');
+      if (ent && ent.classList.contains('active-flex') && typeof renderEntrenamientoView === 'function') {
+        renderEntrenamientoView();
       }
     } catch (e) {
       // ignore UI refresh timing issues
@@ -137,6 +172,15 @@
     if (!data || typeof data !== 'object') return;
 
     if (data.type === 'FI_REQUEST_DT_STATE') {
+      broadcastFullState();
+      return;
+    }
+
+    if (data.type === 'FI_SWITCH_WORKSPACE' && data.workspaceId) {
+      if (typeof window.fiSwitchWorkspaceExternal === 'function') {
+        window.fiSwitchWorkspaceExternal(String(data.workspaceId));
+      }
+      refreshActiveDtViews();
       broadcastFullState();
       return;
     }
@@ -320,6 +364,84 @@
         }
         if (typeof originalSaveState === 'function') originalSaveState();
         if (typeof updateOpponentBanner === 'function') updateOpponentBanner();
+        refreshActiveDtViews();
+        broadcastFullState();
+        if (data.notifyToast && typeof showToast === 'function') {
+          showToast(data.notifyToast);
+        }
+      }
+      return;
+    }
+
+    if (data.type === 'FI_MOBILE_IND_TRAINING_COMPLETE' && data.sessionId) {
+      if (typeof appState === 'undefined' || !appState || !Array.isArray(appState.squad)) return;
+      const p = appState.squad.find((x) => Number(x.id) === Number(data.playerId));
+      if (!p || !Array.isArray(p.individualTrainings)) return;
+      const target = p.individualTrainings.find((s) => String(s.id) === String(data.sessionId));
+      if (!target) return;
+      target.completed = Boolean(data.completed);
+      target.completedAt = target.completed ? String(data.completedAt || '') : '';
+      if (typeof originalSaveState === 'function') originalSaveState();
+      refreshActiveDtViews();
+      broadcastFullState();
+      if (data.notifyToast && typeof showToast === 'function') {
+        showToast(data.notifyToast);
+      }
+      return;
+    }
+
+    if (data.type === 'FI_MOBILE_GROUP_TRAINING_COMPLETE' && data.sessionId && data.playerId !== undefined) {
+      if (typeof appState === 'undefined' || !appState || !Array.isArray(appState.groupTrainings)) return;
+      const target = appState.groupTrainings.find((g) => String(g.id) === String(data.sessionId));
+      if (!target) return;
+      if (!target.completedBy || typeof target.completedBy !== 'object') {
+        target.completedBy = {};
+      }
+      target.completedBy[String(data.playerId)] = String(data.completedAt || '');
+      if (typeof originalSaveState === 'function') originalSaveState();
+      refreshActiveDtViews();
+      broadcastFullState();
+      if (data.notifyToast && typeof showToast === 'function') {
+        showToast(data.notifyToast);
+      }
+      return;
+    }
+
+    if (data.type === 'FI_MOBILE_KINESIO_COMPLETE' && data.sessionId && data.playerId !== undefined) {
+      if (typeof appState === 'undefined' || !appState) return;
+      const pidKey = String(data.playerId);
+      const completedAt = String(data.completedAt || '');
+      let changed = false;
+      if (data.scope === 'group') {
+        if (Array.isArray(appState.groupRecoverySessions)) {
+          const target = appState.groupRecoverySessions.find((k) => String(k.id) === String(data.sessionId));
+          if (target) {
+            if (!target.completedBy || typeof target.completedBy !== 'object') target.completedBy = {};
+            target.completedBy[pidKey] = completedAt;
+            changed = true;
+          }
+        }
+        if (Array.isArray(appState.groupTrainings)) {
+          const mirrored = appState.groupTrainings.find((g) => String(g.id) === 'gt_' + String(data.sessionId));
+          if (mirrored) {
+            if (!mirrored.completedBy || typeof mirrored.completedBy !== 'object') mirrored.completedBy = {};
+            mirrored.completedBy[pidKey] = completedAt;
+            changed = true;
+          }
+        }
+      } else if (Array.isArray(appState.squad)) {
+        const p = appState.squad.find((x) => Number(x.id) === Number(data.playerId));
+        const target = p && Array.isArray(p.kinesioSessions)
+          ? p.kinesioSessions.find((k) => String(k.id) === String(data.sessionId))
+          : null;
+        if (target) {
+          target.completed = true;
+          target.completedAt = completedAt;
+          changed = true;
+        }
+      }
+      if (changed) {
+        if (typeof originalSaveState === 'function') originalSaveState();
         refreshActiveDtViews();
         broadcastFullState();
         if (data.notifyToast && typeof showToast === 'function') {
